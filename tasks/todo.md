@@ -522,16 +522,17 @@ Konvensi: setiap task selesai jika acceptance criteria terpenuhi dan verifikasi 
 
 **Acceptance criteria:**
 
-- [ ] CI GitHub hijau (lint, typecheck, test, build).
-- [ ] URL produksi menolak akses tanpa login Access; setelah login, alur utama jalan.
-- [ ] Tidak ada secret di riwayat git/repo.
-- [ ] Checklist brief v0.1 terpenuhi; catatan risiko & hasil tes OpenCode Go dicatat di brief.
+- [x] CI GitHub hijau (lint, typecheck, test, build).
+- [ ] URL produksi menolak akses tanpa login Access; setelah login, alur utama jalan. (tertunda: Zero Trust/Access belum aktif di akun Cloudflare; Worker production sementara dihapus agar tidak terbuka publik)
+- [x] Tidak ada secret di riwayat git/repo.
+- [ ] Checklist brief v0.1 terpenuhi; catatan risiko & hasil tes OpenCode Go dicatat di brief. (deploy/Access/OpenClaw device belum)
 
 **Verification:**
 
-- [ ] `bun run lint && bun run typecheck && bun run test && bun run build`.
-- [ ] `agent-browser` e2e lokal + smoke test URL produksi (layar terang & gelap, 390px & desktop).
-- [ ] `git log`/scan repo untuk secret.
+- [x] `bun run lint && bun run typecheck && bun run test && bun run build`.
+- [ ] `agent-browser` e2e lokal + smoke test URL produksi (layar terang & gelap, 390px & desktop). (lokal sudah; smoke test production belum)
+- [x] `git log`/scan repo untuk secret. (hanya key dummy di tests; `.dev.vars*` production tidak ter-track)
+- [x] D1 production `shinpoku` dibuat + migrasi `0001_init.sql` diterapkan; API production sempat diverifikasi (`/api/health` 200 + CSP, `/api/integration/context` 401 tanpa token / 200 dengan token).
 
 **Dependencies:** Semua task sebelumnya
 **Files likely touched:** `README.md`, `shinpoku-brief.md`, konfigurasi deploy
@@ -541,7 +542,7 @@ Konvensi: setiap task selesai jika acceptance criteria terpenuhi dan verifikasi 
 
 ## Checkpoint G — Rilis
 
-- [ ] CI hijau di GitHub.
-- [ ] Deploy + Access aktif; smoke test lolos.
+- [x] CI hijau di GitHub.
+- [ ] Deploy + Access aktif; smoke test lolos. (tertunda: Zero Trust/Access belum aktif di akun Cloudflare)
 - [ ] OpenClaw di perangkat user dites (minimal `/context` dan `/today`).
-- [ ] Catatan risiko tersisa ditulis di brief.
+- [ ] Catatan risiko tersisa ditulis di brief. (sudah dicatat sebagian di brief)

@@ -8,7 +8,9 @@ Aplikasi belajar harian personal (PWA) yang mengubah goal belajar menjadi roadma
 - Riset web opsional via Tavily; tanpa key app tetap jalan dan AI tidak mengarang sumber.
 - Tidak ada code runner, bot Telegram bawaan app, cron Worker, APK, atau pembayaran di v0.1.
 
-Status: **Phase 0–6 selesai di lokal** — scaffold/CI/shell dua tema, D1 + enkripsi, Settings/provider, adapter AI + fallback + budget/usage, tes koneksi provider, riset Tavily opsional, generate roadmap + UI onboarding/Roadmap, review scheduler + sesi harian + penilaian AI + self-check + UI Today, chat streaming + tools + proposal roadmap + UI chat, endpoint integrasi OpenClaw + skill/cron/script/CLI, export JSON, header keamanan + PWA/service worker, dan `bun run setup`. Deploy production, Access, repo GitHub, dan uji di perangkat OpenClaw pemilik belum dilakukan (butuh konfirmasi).
+Status: **Phase 0–6 selesai di lokal** — scaffold/CI/shell dua tema, D1 + enkripsi, Settings/provider, adapter AI + fallback + budget/usage, tes koneksi provider, riset Tavily opsional, generate roadmap + UI onboarding/Roadmap, review scheduler + sesi harian + penilaian AI + self-check + UI Today, chat streaming + tools + proposal roadmap + UI chat, endpoint integrasi OpenClaw + skill/cron/script/CLI, export JSON, header keamanan + PWA/service worker, dan `bun run setup`.
+
+Repo GitHub public: `https://github.com/kyojinnime/shinpoku` (CI hijau). D1 production `shinpoku` sudah dibuat dan migrasi diterapkan. **Production deploy + Cloudflare Access tertunda**: akun Cloudflare belum mengaktifkan Zero Trust/Access dan token CLI belum punya scope Zero Trust; Worker production sementara dihapus agar URL `workers.dev` tidak terbuka tanpa login. Uji OpenClaw di perangkat pemilik juga belum dilakukan.
 
 ## Fitur
 
