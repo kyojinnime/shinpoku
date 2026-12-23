@@ -1,4 +1,33 @@
+import type { ConceptStatus, GoalLevel } from "../../shared/roadmap";
 import type { BudgetLevel, UsagePurpose } from "../../shared/usage";
+
+export const GOAL_LEVEL_LABELS: Record<GoalLevel, string> = {
+  pemula: "Pemula",
+  pernah_belajar: "Pernah belajar",
+  paham_dasar: "Paham dasar",
+};
+
+export const CONCEPT_STATUS_LABELS: Record<ConceptStatus, string> = {
+  locked: "Terkunci",
+  available: "Tersedia",
+  learning: "Sedang dipelajari",
+  mastered: "Dipahami",
+};
+
+export function formatDate(iso: string | null): string {
+  if (!iso) {
+    return "-";
+  }
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return iso;
+  }
+  return new Intl.DateTimeFormat("id-ID", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).format(date);
+}
 
 export const PURPOSE_LABELS: Record<UsagePurpose, string> = {
   roadmap: "Roadmap",

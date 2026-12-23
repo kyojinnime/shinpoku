@@ -28,6 +28,19 @@ export const providerInputSchema = z
   })
   .strict();
 
+export const goalInputSchema = z
+  .object({
+    outcome: z
+      .string()
+      .trim()
+      .min(10, "Ceritakan goal belajar minimal 10 karakter")
+      .max(1000),
+    level: z.enum(["pemula", "pernah_belajar", "paham_dasar"]),
+    minutesPerDay: z.number().int().min(5).max(240).optional(),
+    daysPerWeek: z.number().int().min(1).max(7).optional(),
+  })
+  .strict();
+
 export const settingsUpdateSchema = z
   .object({
     activeProviderId: z.string().min(1).nullable().optional(),

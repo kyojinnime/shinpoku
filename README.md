@@ -7,7 +7,9 @@ Aplikasi belajar harian personal (PWA) yang mengubah goal belajar menjadi roadma
 - AI: OpenCode Go (OpenAI-compatible) dengan fallback otomatis; adapter Anthropic Messages tersedia.
 - Tidak ada code runner, bot Telegram bawaan app, cron Worker, APK, atau pembayaran di v0.1.
 
-Status: **Phase 0 + Task 4–9 selesai** (scaffold, CI, shell PWA dua tema, migrasi D1, enkripsi secret, Settings/provider AI, adapter OpenAI-compatible + Anthropic, router fallback, budget guard, usage + UI ringkasan). Berikutnya: tes koneksi provider (Task 10) dengan key asli, lalu riset & roadmap (Task 11+).
+Status: **Phase 0 + Phase 1–2 selesai** (scaffold/CI/shell, D1 + enkripsi, Settings/provider, adapter AI + fallback + budget/usage, tes koneksi OpenCode Go, riset Tavily opsional + SSRF guard, generate roadmap + UI onboarding/Roadmap). Berikutnya: sesi harian & review (Task 14–16).
+
+Contoh di D1 lokal setelah verifikasi: goal "Menulis Fungsi Generik TypeScript untuk Proyek Nyata" (6 konsep, dibuat dengan `deepseek-v4.1-flash`).
 
 ## Prasyarat
 

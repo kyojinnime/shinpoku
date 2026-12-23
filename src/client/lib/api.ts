@@ -1,4 +1,10 @@
 import type {
+  CreateGoalResult,
+  GoalDto,
+  GoalInput,
+  RoadmapDto,
+} from "../../shared/roadmap";
+import type {
   ProviderInput,
   ProviderTestResult,
   PublicProvider,
@@ -142,6 +148,18 @@ export const api = {
         { method: "POST" }
       )
     ).result,
+
+  listGoals: async () =>
+    (await request<{ goals: GoalDto[] }>("/api/goals")).goals,
+
+  getRoadmap: async () =>
+    (await request<{ roadmap: RoadmapDto }>("/api/roadmap")).roadmap,
+
+  createGoal: (input: GoalInput) =>
+    request<CreateGoalResult>("/api/goals", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
 };
 
 export function notifyUsageChanged(): void {

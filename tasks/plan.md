@@ -50,11 +50,11 @@ Task detail (acceptance criteria + verifikasi) ada di `tasks/todo.md`.
 
 ### Phase 2 — Riset & roadmap
 
-- [ ] Task 11: Layanan riset Tavily + fetch halaman (SSRF guard, truncation, caps) + graceful tanpa key
-- [ ] Task 12: Generate goal + roadmap (JSON tervalidasi zod, retry sekali, simpan konsep/prasyarat/sumber)
-- [ ] Task 13: UI onboarding goal (satu layar 4 isian) + halaman Roadmap
+- [x] Task 11: Layanan riset Tavily + fetch halaman (SSRF guard, truncation, caps) + graceful tanpa key
+- [x] Task 12: Generate goal + roadmap (JSON tervalidasi zod, retry sekali, simpan konsep/prasyarat/sumber)
+- [x] Task 13: UI onboarding goal (satu layar 4 isian) + halaman Roadmap
 
-**Checkpoint C:** buat goal → roadmap muncul dengan prasyarat/alasan/kriteria/sumber; alur tanpa Tavily tetap jalan.
+**Checkpoint C:** buat goal → roadmap muncul dengan prasyarat/alasan/kriteria/sumber (jika riset aktif); alur tanpa Tavily tetap jalan.
 
 ### Phase 3 — Sesi harian & review
 

@@ -206,7 +206,7 @@ Konvensi: setiap task selesai jika acceptance criteria terpenuhi dan verifikasi 
 
 - [x] `bun run test tests/providers-test-endpoint.test.ts`.
 - [x] UI dites dengan key palsu (401 nyata dari OpenCode Go tampil: "Gagal (auth_error 401): Invalid credential").
-- [ ] Manual dengan key OpenCode Go asli lewat UI lokal: hasil sesuai; jika gagal, pesan error informatif (dicatat di brief).
+- [x] Manual dengan key OpenCode Go asli lewat UI lokal: hasil sesuai (38 in / 14 out, usage aktual); model `deepseek-v4.1-flash`.
 
 **Dependencies:** Task 9
 **Files likely touched:** `src/worker/routes/providers.ts`, `src/client/screens/Settings.tsx`, `tests/providers-test-endpoint.test.ts`
@@ -228,13 +228,13 @@ Konvensi: setiap task selesai jika acceptance criteria terpenuhi dan verifikasi 
 
 **Acceptance criteria:**
 
-- [ ] Tanpa `tavily_key`, fungsi mengembalikan `{ available: false }` tanpa fetch.
-- [ ] URL privat/localhost/IP internal ditolak; response non-HTML/besar dipotong.
-- [ ] Hasil berisi daftar sumber ternormalisasi + ringkasan konten untuk prompt.
+- [x] Tanpa `tavily_key`, fungsi mengembalikan `{ available: false }` tanpa fetch.
+- [x] URL privat/localhost/IP internal ditolak; response non-HTML/besar dipotong.
+- [x] Hasil berisi daftar sumber ternormalisasi + ringkasan konten untuk prompt.
 
 **Verification:**
 
-- [ ] `bun run test tests/research.test.ts` (fetch mock, termasuk kasus SSRF & tanpa key).
+- [x] `bun run test tests/research.test.ts` (fetch mock, termasuk kasus SSRF & tanpa key).
 
 **Dependencies:** Task 4, Task 5
 **Files likely touched:** `src/worker/services/research.ts`, `src/worker/lib/url-guard.ts`, `tests/research.test.ts`
@@ -248,13 +248,13 @@ Konvensi: setiap task selesai jika acceptance criteria terpenuhi dan verifikasi 
 
 **Acceptance criteria:**
 
-- [ ] Output AI valid tersimpan lengkap (konsep pertama `available`, sisanya `locked`; prasyarat & sumber terhubung).
-- [ ] JSON invalid → retry sekali; tetap invalid → error jelas + tidak ada data setengah tersimpan.
-- [ ] Tanpa Tavily, roadmap tetap dibuat tanpa sumber palsu; usage tercatat.
+- [x] Output AI valid tersimpan lengkap (konsep pertama `available`, sisanya `locked`; prasyarat & sumber terhubung).
+- [x] JSON invalid → retry sekali; tetap invalid → error jelas + tidak ada data setengah tersimpan.
+- [x] Tanpa Tavily, roadmap tetap dibuat tanpa sumber palsu; usage tercatat.
 
 **Verification:**
 
-- [ ] `bun run test tests/goals-roadmap.test.ts` (AI mock valid, invalid sekali lalu valid, invalid dua kali, tanpa Tavily).
+- [x] `bun run test tests/goals-roadmap.test.ts` (AI mock valid, invalid sekali lalu valid, invalid dua kali, tanpa Tavily, aturan semantik prasyarat/sumber, budget habis).
 
 **Dependencies:** Task 9, Task 11
 **Files likely touched:** `src/worker/services/roadmap.ts`, `src/worker/services/prompts.ts`, `src/worker/routes/goals.ts`, `src/worker/lib/schemas.ts`, `tests/goals-roadmap.test.ts`
@@ -268,14 +268,14 @@ Konvensi: setiap task selesai jika acceptance criteria terpenuhi dan verifikasi 
 
 **Acceptance criteria:**
 
-- [ ] Submit form membuat goal + roadmap dan mengarahkan ke Today/Roadmap tanpa reload penuh.
-- [ ] Default 20 menit & 5 hari terisi; validasi field wajib.
-- [ ] Roadmap menampilkan seluruh informasi konsep & status dengan benar.
+- [x] Submit form membuat goal + roadmap dan mengarahkan ke Today/Roadmap tanpa reload penuh.
+- [x] Default 20 menit & 5 hari terisi; validasi field wajib.
+- [x] Roadmap menampilkan seluruh informasi konsep & status dengan benar.
 
 **Verification:**
 
-- [ ] `bun run build`; `bun run test` (komponen/logic ringan bila ada).
-- [ ] `agent-browser` (dev server + mock/seeded data): isi form → roadmap tampil (terang & gelap, 390px & desktop), tanpa error console.
+- [x] `bun run build`; `bun run test` (komponen/logic ringan bila ada).
+- [x] `agent-browser`: isi form → roadmap tampil (terang & gelap, 390px & desktop), tanpa error console. Diuji nyata dengan DeepSeek V4.1 Flash: 6 konsep, 7 relasi prasyarat, ±15 dtk, 643 token in / 1606 out.
 
 **Dependencies:** Task 12, Task 3
 **Files likely touched:** `src/client/screens/Onboarding.tsx`, `src/client/screens/Roadmap.tsx`, `src/client/App.tsx`, `src/client/lib/api.ts`
@@ -285,8 +285,8 @@ Konvensi: setiap task selesai jika acceptance criteria terpenuhi dan verifikasi 
 
 ## Checkpoint C (setelah Task 11–13)
 
-- [ ] Tes hijau; roadmap generation teruji untuk kasus valid/invalid/tanpa Tavily.
-- [ ] Alur buat goal → roadmap terverifikasi di browser.
+- [x] Tes hijau; roadmap generation teruji untuk kasus valid/invalid/tanpa Tavily.
+- [x] Alur buat goal → roadmap terverifikasi di browser (e2e nyata + mock).
 
 ---
 

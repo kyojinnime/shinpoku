@@ -708,3 +708,213 @@ select.input {
     padding: 18px 16px;
   }
 }
+
+.form-grid-tight {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-self: end;
+}
+
+.progress-card {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 14px 16px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-md);
+}
+
+.progress-card strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 14px;
+  color: var(--accent);
+}
+
+.progress-card p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.spinner {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  border: 2px solid var(--line);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 800ms linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chip {
+  padding: 5px 10px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--muted);
+  letter-spacing: 0.04em;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+
+.roadmap-list {
+  display: grid;
+  gap: 14px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.concept-card {
+  display: grid;
+  gap: 12px;
+  padding: 20px 22px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}
+
+.concept-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: baseline;
+}
+
+.concept-num {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--accent);
+}
+
+.concept-head h2 {
+  flex: 1 1 220px;
+  margin: 0;
+  font-size: 19px;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+.concept-badge {
+  margin-left: auto;
+}
+
+.concept-why {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.concept-section {
+  display: grid;
+  gap: 6px;
+}
+
+.concept-label {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+.criteria-list {
+  display: grid;
+  gap: 4px;
+  padding-left: 18px;
+  margin: 0;
+  font-size: 13.5px;
+}
+
+.concept-prereq {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.concept-next {
+  margin: 0;
+  font-size: 14px;
+}
+
+.source-list {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.source-item {
+  display: grid;
+  gap: 2px;
+  font-size: 13px;
+}
+
+.source-link {
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+
+.source-meta {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.source-quote {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.concept-card[data-state="available"] {
+  border-color: var(--accent-border);
+}
+
+.concept-card[data-state="locked"] {
+  background: var(--surface-2);
+}
+
+.concept-card[data-state="available"] .concept-badge,
+.concept-card[data-state="mastered"] .concept-badge {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+}
+
+.concept-card[data-state="learning"] .concept-badge {
+  color: var(--warn);
+  background: var(--warn-soft);
+  border-color: var(--warn);
+}
+
+@media (max-width: 720px) {
+  .form-grid-tight {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .concept-card {
+    padding: 16px 14px;
+  }
+
+  .concept-badge {
+    margin-left: 0;
+  }
+}
