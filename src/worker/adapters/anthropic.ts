@@ -84,7 +84,7 @@ function buildHeaders(
     "User-Agent": USER_AGENT,
     "anthropic-version": ANTHROPIC_VERSION,
     "x-api-key": provider.apiKey,
-    "x-session-id": request.sessionId,
+    "x-opencode-session": request.sessionId,
     ...(stream ? { Accept: "text/event-stream" } : {}),
   };
 }

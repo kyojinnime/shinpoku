@@ -115,7 +115,7 @@ describe("adapter OpenAI-compatible", () => {
     );
     expect(captured.headers.authorization).toBe("Bearer sk-test-key");
     expect(captured.headers["user-agent"]).toBe("shinpoku/0.1");
-    expect(captured.headers["x-session-id"]).toBe("sess-123");
+    expect(captured.headers["x-opencode-session"]).toBe("sess-123");
     expect(captured.body).toMatchObject({
       model: "kimi-k3",
       stream: false,

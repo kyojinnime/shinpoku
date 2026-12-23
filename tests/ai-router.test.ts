@@ -149,11 +149,11 @@ describe("router AI: pemilihan provider & fallback", () => {
       "https://opencode.ai/inference/go/openai/v1/chat/completions"
     );
     expect(calls[0].headers["user-agent"]).toBe("shinpoku/0.1");
-    expect(calls[0].headers["x-session-id"]).toBe(session?.value);
+    expect(calls[0].headers["x-opencode-session"]).toBe(session?.value);
 
     const second = await generateAI(env, BASIC_OPTIONS);
     expect(calls).toHaveLength(2);
-    expect(calls[1].headers["x-session-id"]).toBe(session?.value);
+    expect(calls[1].headers["x-opencode-session"]).toBe(session?.value);
     expect(second.providerId).toBe(active.id);
 
     const usageRows = await env.DB.prepare(

@@ -134,7 +134,7 @@ Konvensi: setiap task selesai jika acceptance criteria terpenuhi dan verifikasi 
 
 ## Task 7: Adapter OpenAI-compatible
 
-**Description:** `src/worker/adapters/openai.ts`: chat completion non-stream & stream (SSE), kirim `User-Agent` sendiri + header session ID stabil (`x-session-id`/setara sesuai docs OpenCode), ekstraksi usage (termasuk `stream_options.include_usage` bila didukung) dan estimasi cadangan, parsing delta, error terstruktur (status, pesan, retryable). Interface adapter bersama di `src/worker/adapters/types.ts`.
+**Description:** `src/worker/adapters/openai.ts`: chat completion non-stream & stream (SSE), kirim `User-Agent` sendiri + header session ID stabil `x-opencode-session` (sesuai docs OpenCode Go), ekstraksi usage (termasuk `stream_options.include_usage` bila didukung) dan estimasi cadangan, parsing delta, error terstruktur (status, pesan, retryable). Interface adapter bersama di `src/worker/adapters/types.ts`.
 
 **Acceptance criteria:**
 

@@ -108,7 +108,7 @@ OpenClaw di komputer user
 - **Prioritas:** coba **OpenCode Go API** dulu dengan API key dari OpenCode Console.
   - Go adalah langganan bulanan (Go $10/bulan, Go Plus $40/bulan) dengan limit 5 jam, mingguan, dan bulanan.
   - API Go ada di `https://opencode.ai/inference/go` (protocol-specific: `/openai/v1`, `/anthropic/v1`, dll).
-  - Go ditujukan untuk traffic coding agent: perlu User-Agent sendiri dan session ID stabil. Aplikasi belajar bukan coding agent yang divalidasi resmi, jadi ini **best-effort**.
+  - Go ditujukan untuk traffic coding agent: perlu User-Agent sendiri dan session ID stabil lewat header `x-opencode-session` (sesuai docs Go); daftar model: `GET https://opencode.ai/inference/go/v1/models` atau halaman Console Go. Aplikasi belajar bukan coding agent yang divalidasi resmi, jadi ini **best-effort**.
   - Login langganan di aplikasi OpenCode tidak otomatis mengautentikasi aplikasi luar; buat personal API key di OpenCode Console.
   - Kalau app ditolak atau tidak stabil, fallback ke kredit pay-as-you-go (OpenCode Console models, OpenRouter, atau Anthropic API).
 - **Telegram via OpenClaw:** memakai OpenCode Go (OpenClaw sudah mendukung provider `opencode-go`). Limit Go dibagi bersama dengan app kalau keduanya memakai key yang sama.

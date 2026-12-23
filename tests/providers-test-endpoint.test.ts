@@ -51,7 +51,7 @@ describe("POST /api/providers/:id/test", () => {
         expect(body.max_tokens).toBe(64);
         const headers = new Headers(init?.headers);
         expect(headers.get("user-agent")).toBe("shinpoku/0.1");
-        expect(headers.get("x-session-id")).toBeTruthy();
+        expect(headers.get("x-opencode-session")).toBeTruthy();
         expect(headers.get("authorization")).toBe("Bearer sk-test-key-1234");
         return Promise.resolve(
           new Response(
@@ -106,7 +106,7 @@ describe("POST /api/providers/:id/test", () => {
     // Panggilan kedua memakai session id yang sama.
     spy.mockImplementationOnce((_input, init) => {
       const headers = new Headers(init?.headers);
-      expect(headers.get("x-session-id")).toBe(session?.value);
+      expect(headers.get("x-opencode-session")).toBe(session?.value);
       return Promise.resolve(
         new Response(
           JSON.stringify({

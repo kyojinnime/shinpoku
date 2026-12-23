@@ -72,7 +72,7 @@ function buildHeaders(
     Authorization: `Bearer ${provider.apiKey}`,
     "Content-Type": "application/json",
     "User-Agent": USER_AGENT,
-    "x-session-id": request.sessionId,
+    "x-opencode-session": request.sessionId,
     ...(stream ? { Accept: "text/event-stream" } : {}),
   };
 }
