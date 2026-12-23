@@ -918,3 +918,148 @@ select.input {
     margin-left: 0;
   }
 }
+
+.session-title {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.flow-concept-title {
+  margin: 0;
+  font-size: 26px;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.flow-question {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+.due-list {
+  display: grid;
+  gap: 6px;
+  padding: 0;
+  margin: 6px 0 0;
+  list-style: none;
+}
+
+.due-item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 7px 0;
+  font-size: 13.5px;
+  border-bottom: 1px solid var(--line);
+}
+
+.due-item:last-child {
+  border-bottom: 0;
+}
+
+.feedback-card {
+  display: grid;
+  gap: 10px;
+  padding: 20px 22px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}
+
+.feedback-pending {
+  background: var(--warn-soft);
+  border-color: var(--warn);
+}
+
+.feedback-pass {
+  border-color: var(--accent-border);
+}
+
+.feedback-fail {
+  border-color: var(--warn);
+}
+
+.feedback-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.feedback-head strong {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  letter-spacing: 0.04em;
+}
+
+.feedback-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--warn);
+}
+
+.feedback-text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--ink);
+}
+
+.feedback-meta {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.score-badge {
+  padding: 4px 10px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+
+.score-pass {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+}
+
+.score-fail {
+  color: var(--warn);
+  background: var(--warn-soft);
+  border-color: var(--warn);
+}
+
+.ref-answer {
+  padding: 10px 12px;
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+
+@media (max-width: 720px) {
+  .feedback-card {
+    padding: 16px 14px;
+  }
+
+  .session-title,
+  .flow-concept-title {
+    font-size: 21px;
+  }
+}

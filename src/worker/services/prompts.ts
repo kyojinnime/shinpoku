@@ -75,3 +75,77 @@ export function buildRoadmapMessages(
     { role: "user", content: userPrompt },
   ];
 }
+
+const GRADING_SYSTEM_PROMPT = `Kamu adalah tutor yang teliti tapi suportif untuk Shinpoku (bukan cheerleader yang selalu memuji).
+Nilai jawaban belajar pemilik dengan rubrik skor 1-4:
+1 = belum paham, 2 = masih goyah, 3 = cukup (lulus), 4 = mahir.
+Lulus jika skor >= 3.
+
+Kembalikan HANYA satu objek JSON valid tanpa teks lain dan tanpa pagar markdown:
+{ "score": 1|2|3|4, "feedback": string, "reference_answer": string }
+
+Aturan:
+- Bahasa Indonesia; istilah teknis Inggris yang lazim boleh dipakai.
+- feedback 2-4 kalimat spesifik: apa yang sudah benar, apa yang keliru/kurang, dan satu saran perbaikan. Jangan berlebihan memuji.
+- reference_answer: jawaban acuan ringkas (1-3 kalimat atau potongan kode singkat) yang bisa dipakai penanya untuk membandingkan.
+- Jangan mengarang fakta teknis; kalau jawaban salah, katakan dengan jelas dan beri koreksi singkat.
+- Jangan menambah field lain di luar skema.`;
+
+export interface RecallGradingInput {
+  answer: string;
+  conceptTitle: string;
+  prompt: string;
+  referenceAnswer: string;
+  rubric: string;
+}
+
+export function buildRecallGradingMessages(
+  input: RecallGradingInput
+): ChatMessage[] {
+  const userPrompt = [
+    "Nilai jawaban RECALL (mengingat kembali tanpa melihat materi).",
+    `Konsep: ${input.conceptTitle}`,
+    `Pertanyaan: ${input.prompt}`,
+    `Rubrik: ${input.rubric || "(tidak ada rubrik khusus; nilai ketepatan konsep)"}`,
+    `Jawaban acuan sebelumnya: ${input.referenceAnswer || "(belum ada)"}`,
+    `Jawaban pemilik: ${input.answer}`,
+    "",
+    "Balas hanya dengan objek JSON valid sesuai skema.",
+  ].join("\n");
+  return [
+    { role: "system", content: GRADING_SYSTEM_PROMPT },
+    { role: "user", content: userPrompt },
+  ];
+}
+
+export interface TeachBackGradingInput {
+  answer: string;
+  conceptTitle: string;
+  masteryCriteria: string[];
+  prompt: string;
+  why: string;
+}
+
+export function buildTeachBackGradingMessages(
+  input: TeachBackGradingInput
+): ChatMessage[] {
+  const criteria = input.masteryCriteria
+    .map((criterion, index) => `${index + 1}. ${criterion}`)
+    .join("\n");
+  const userPrompt = [
+    "Nilai jawaban TEACH-BACK / tugas (menjelaskan konsep dengan kata sendiri).",
+    `Konsep: ${input.conceptTitle}`,
+    `Kenapa penting: ${input.why}`,
+    "Kriteria mastery yang harus dibuktikan:",
+    criteria || "(tidak ada daftar; nilai pemahaman konsep)",
+    `Tugas: ${input.prompt}`,
+    `Jawaban pemilik: ${input.answer}`,
+    "",
+    "Nilai apakah jawaban membuktikan penguasaan yang bisa dipakai (bukan sekadar hafalan definisi).",
+    "Balas hanya dengan objek JSON valid sesuai skema.",
+  ].join("\n");
+  return [
+    { role: "system", content: GRADING_SYSTEM_PROMPT },
+    { role: "user", content: userPrompt },
+  ];
+}

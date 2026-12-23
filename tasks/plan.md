@@ -58,11 +58,11 @@ Task detail (acceptance criteria + verifikasi) ada di `tasks/todo.md`.
 
 ### Phase 3 — Sesi harian & review
 
-- [ ] Task 14: Review scheduler murni + tes (lulus/gagal, lapses, kategori)
-- [ ] Task 15: API today + pembuatan sesi lazy + penilaian AI (rubrik 1–4) + self-check fallback + update review/mastery
-- [ ] Task 16: UI Today & alur sesi (recall → konsep → teach-back → umpan balik → jadwal) responsif
+- [x] Task 14: Review scheduler murni + tes (lulus/gagal, lapses, kategori)
+- [x] Task 15: API today + pembuatan sesi lazy + penilaian AI (rubrik 1–4) + self-check fallback + update review/mastery
+- [x] Task 16: UI Today & alur sesi (recall → konsep → teach-back → umpan balik → jadwal) responsif
 
-**Checkpoint D:** sesi lengkap jalan end-to-end di lokal dengan data seed; skor ≥3 menaikkan interval, <3 reset ke 1 hari.
+**Checkpoint D:** sesi lengkap jalan end-to-end di lokal dengan data seed; skor ≥3 menaikkan interval, <3 reset ke 1 hari; teach-back lulus menandai mastery + menjadwalkan review + membuka konsep berikutnya.
 
 ### Phase 4 — Chat & proposal
 

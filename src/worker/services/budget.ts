@@ -68,6 +68,20 @@ export function budgetPercent(spentMicros: number, capMicros: number): number {
   return Math.round(percent * 10) / 10;
 }
 
+export function getTimezone(db: D1Database): Promise<string> {
+  return firstRow<{ value: string }>(
+    db,
+    "SELECT value FROM settings WHERE key = 'timezone'"
+  ).then((row) => row?.value || "Asia/Jakarta");
+}
+
+export function toLocalDateString(date: Date, timeZone: string): string {
+  const parts = getZonedParts(date, timeZone);
+  const month = String(parts.month).padStart(2, "0");
+  const day = String(parts.day).padStart(2, "0");
+  return `${parts.year}-${month}-${day}`;
+}
+
 export function getZonedParts(date: Date, timeZone: string): ZonedParts {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone,

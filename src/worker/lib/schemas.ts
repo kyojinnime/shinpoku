@@ -28,6 +28,26 @@ export const providerInputSchema = z
   })
   .strict();
 
+export const selfCheckSchema = z
+  .object({
+    answerId: z.string().min(1).max(80),
+    passed: z.boolean(),
+  })
+  .strict();
+
+export const recallAnswerSchema = z
+  .object({
+    reviewItemId: z.string().min(1).max(80),
+    answer: z.string().trim().min(1, "Jawaban wajib diisi").max(4000),
+  })
+  .strict();
+
+export const teachBackAnswerSchema = z
+  .object({
+    answer: z.string().trim().min(1, "Jawaban wajib diisi").max(6000),
+  })
+  .strict();
+
 export const goalInputSchema = z
   .object({
     outcome: z

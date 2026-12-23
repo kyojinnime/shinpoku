@@ -296,13 +296,13 @@ Konvensi: setiap task selesai jika acceptance criteria terpenuhi dan verifikasi 
 
 **Acceptance criteria:**
 
-- [ ] Semua transisi interval & lapses teruji batas (lulus di 60 tetap 60; gagal di level mana pun → 1 hari).
-- [ ] Skor 3/4 lulus; 1–2 gagal.
-- [ ] Konsep hanya `available` jika semua prasyarat `mastered`.
+- [x] Semua transisi interval & lapses teruji batas (lulus di 60 tetap 60; gagal di level mana pun → 1 hari).
+- [x] Skor 3/4 lulus; 1–2 gagal.
+- [x] Konsep hanya `available` jika semua prasyarat `mastered`.
 
 **Verification:**
 
-- [ ] `bun run test tests/review.test.ts`.
+- [x] `bun run test tests/review.test.ts`.
 
 **Dependencies:** Task 4
 **Files likely touched:** `src/worker/lib/review.ts`, `tests/review.test.ts`
@@ -312,18 +312,18 @@ Konvensi: setiap task selesai jika acceptance criteria terpenuhi dan verifikasi 
 
 ## Task 15: API today, sesi lazy, penilaian AI, update review
 
-**Description:** `GET /api/today`: tanggal lokal (timezone settings), buat sesi hari ini secara lazy bila belum ada (atau kembalikan sesi selesai), isi: item recall due, konsep baru (atau null), tugas/teach-back. `POST /api/today/answer`: kirim jawaban (recall/teach-back) → AI nilai rubrik 1–4 JSON tervalidasi (retry sekali) + umpan balik 2–4 kalimat + jawaban acuan; update `review_items` (due, interval, reps, lapses, hasil terakhir), status concept (`mastered` jika teach-back lulus, `learning` jika belum), simpan `session_answers`, catat usage. Bila AI gagal: simpan jawaban + kembalikan opsi self-check (`POST /api/today/self-check` menerima lulus/gagal manual). Hari terlewat tidak di-generate.
+**Description:** `GET /api/today` (sesi lazy per tanggal lokal, item recall due diinterleave, konsep baru berdasarkan prasyarat). `POST /api/today/recall` & `POST /api/today/teach-back`: AI menilai rubrik 1–4 JSON tervalidasi (retry sekali) + umpan balik 2–4 kalimat + jawaban acuan; update `review_items` (due, interval, reps, lapses, hasil terakhir), status concept (`mastered` + buka konsep berikutnya + buat review item pertama saat teach-back lulus; `learning` jika belum), simpan `session_answers`, catat usage, selesaikan sesi. Bila AI gagal (termasuk budget habis): jawaban tersimpan pending + response `needs_self_check` dengan rubrik; `POST /api/today/self-check` menerima `{ answerId, passed }` untuk menilai manual. Hari terlewat tidak di-generate.
 
 **Acceptance criteria:**
 
-- [ ] Dua panggilan `GET /api/today` di hari yang sama tidak membuat sesi ganda.
-- [ ] Skor ≥3 menaikkan interval & (untuk teach-back) menandai konsep `mastered`; skor <3 reset 1 hari.
-- [ ] Gagal AI → jawaban tersimpan, response memberi opsi self-check, tidak ada update jadwal sebelum self-check.
-- [ ] Usage tercatat untuk setiap panggilan penilaian.
+- [x] Dua panggilan `GET /api/today` di hari yang sama tidak membuat sesi ganda.
+- [x] Skor ≥3 menaikkan interval & (untuk teach-back) menandai konsep `mastered`; skor <3 reset 1 hari.
+- [x] Gagal AI → jawaban tersimpan, response memberi opsi self-check, tidak ada update jadwal sebelum self-check.
+- [x] Usage tercatat untuk setiap panggilan penilaian.
 
 **Verification:**
 
-- [ ] `bun run test tests/today.test.ts` (mock AI: lulus, gagal, invalid→retry, AI error, self-check, lazy session).
+- [x] `bun run test tests/today.test.ts` (10 tes: lazy session, lulus, gagal, invalid→retry, AI error/budget → self-check, sesi tanpa konsep, validasi).
 
 **Dependencies:** Task 9, Task 12, Task 14
 **Files likely touched:** `src/worker/routes/today.ts`, `src/worker/services/session.ts`, `src/worker/services/grading.ts`, `src/worker/lib/review.ts`, `tests/today.test.ts`
@@ -337,14 +337,14 @@ Konvensi: setiap task selesai jika acceptance criteria terpenuhi dan verifikasi 
 
 **Acceptance criteria:**
 
-- [ ] Alur lengkap bisa diklik dari Today sampai ringkasan jadwal tanpa dead end.
-- [ ] Jawaban kosong tidak bisa dikirim; error jaringan menampilkan pesan & bisa coba lagi.
-- [ ] Tampilan rapi di 390px dan desktop, terang & gelap.
+- [x] Alur lengkap bisa diklik dari Today sampai ringkasan jadwal tanpa dead end.
+- [x] Jawaban kosong tidak bisa dikirim; error jaringan menampilkan pesan & bisa coba lagi.
+- [x] Tampilan rapi di 390px dan desktop, terang & gelap.
 
 **Verification:**
 
-- [ ] `bun run build`.
-- [ ] `agent-browser` dengan mock/seeded data: jalankan satu sesi penuh; screenshot tiap langkah; `errors` kosong.
+- [x] `bun run build`.
+- [x] `agent-browser`: jalankan satu sesi penuh dengan DeepSeek V4.1 Flash (konsep → teach-back → dinilai AI skor 2/4 → sesi selesai, konsep tetap learning), terang/gelap & 390px tanpa overflow, `errors` kosong.
 
 **Dependencies:** Task 15, Task 3
 **Files likely touched:** `src/client/screens/Today.tsx`, `src/client/components/SessionFlow.tsx`, `src/client/lib/api.ts`, `src/client/styles/tokens.css`
@@ -354,8 +354,8 @@ Konvensi: setiap task selesai jika acceptance criteria terpenuhi dan verifikasi 
 
 ## Checkpoint D (setelah Task 14–16)
 
-- [ ] Tes hijau; lint/typecheck/build hijau.
-- [ ] Satu sesi penuh berjalan di browser lokal (data seed/mock) dan jadwal review berubah benar.
+- [x] Tes hijau; lint/typecheck/build hijau.
+- [x] Satu sesi penuh berjalan di browser lokal (data seed/mock) dan jadwal review berubah benar (diuji nyata + 10 tes integrasi).
 
 ---
 

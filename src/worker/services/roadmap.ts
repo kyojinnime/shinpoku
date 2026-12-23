@@ -75,7 +75,8 @@ interface ConceptSourceRow {
   url: string;
 }
 
-type Extraction = { ok: true; value: unknown } | { ok: false; reason: string };
+export type Extraction =
+  { ok: true; value: unknown } | { ok: false; reason: string };
 
 function normalizeGoalInput(input: GoalInput): NormalizedGoalInput {
   return {
@@ -111,7 +112,7 @@ function parseStringArray(value: string): string[] {
   }
 }
 
-function extractJsonObject(text: string): Extraction {
+export function extractJsonObject(text: string): Extraction {
   const start = text.indexOf("{");
   const end = text.lastIndexOf("}");
   if (start === -1 || end === -1 || end <= start) {

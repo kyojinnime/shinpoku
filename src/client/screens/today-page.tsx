@@ -1,25 +1,54 @@
+import type { ReactNode } from "react";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
-import type { RoadmapDto } from "../../shared/roadmap";
-import { ApiError, api, formatApiError } from "../lib/api";
+import type { TodayResponse } from "../../shared/session";
+import { SessionFlow } from "../components/session-flow";
+import { ApiError, api, formatApiError, notifyUsageChanged } from "../lib/api";
+import { formatDate } from "../lib/format";
 
-function isNotFound(error: unknown): boolean {
+function isNoRoadmap(error: unknown): boolean {
   return error instanceof ApiError && error.code === "roadmap_not_found";
 }
 
+function PageFrame({
+  children,
+  eyebrow = "Hari ini",
+  title = "Hari ini",
+}: {
+  children: ReactNode;
+  eyebrow?: string;
+  title?: string;
+}) {
+  return (
+    <section className="page page-enter">
+      <header className="page-head">
+        <div>
+          <p className="eyebrow">{eyebrow}</p>
+          <h1>{title}</h1>
+        </div>
+      </header>
+      {children}
+    </section>
+  );
+}
+
 export function TodayPage() {
-  const [roadmap, setRoadmap] = useState<RoadmapDto | null>(null);
+  const [data, setData] = useState<TodayResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [notFound, setNotFound] = useState(false);
+  const [running, setRunning] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
+    setNotFound(false);
     try {
-      setRoadmap(await api.getRoadmap());
+      setData(await api.getToday());
     } catch (caught) {
-      if (isNotFound(caught)) {
-        setRoadmap(null);
+      if (isNoRoadmap(caught)) {
+        setNotFound(true);
+        setData(null);
       } else {
         setError(formatApiError(caught));
       }
@@ -34,29 +63,17 @@ export function TodayPage() {
 
   if (loading) {
     return (
-      <section className="page page-enter">
-        <header className="page-head">
-          <div>
-            <p className="eyebrow">Hari ini</p>
-            <h1>Hari ini</h1>
-          </div>
-        </header>
+      <PageFrame>
         <article className="card">
-          <p className="lede">Memuat…</p>
+          <p className="lede">Memuat sesi hari ini…</p>
         </article>
-      </section>
+      </PageFrame>
     );
   }
 
   if (error) {
     return (
-      <section className="page page-enter">
-        <header className="page-head">
-          <div>
-            <p className="eyebrow">Hari ini</p>
-            <h1>Hari ini</h1>
-          </div>
-        </header>
+      <PageFrame>
         <article className="card stack">
           <p className="notice notice-error" role="alert">
             {error}
@@ -73,19 +90,13 @@ export function TodayPage() {
             </button>
           </div>
         </article>
-      </section>
+      </PageFrame>
     );
   }
 
-  if (!roadmap) {
+  if (notFound || !data) {
     return (
-      <section className="page page-enter">
-        <header className="page-head">
-          <div>
-            <p className="eyebrow">Mulai di sini</p>
-            <h1>Hari ini</h1>
-          </div>
-        </header>
+      <PageFrame eyebrow="Mulai di sini">
         <article className="card">
           <div className="placeholder">
             <h2>Belum ada goal belajar</h2>
@@ -100,49 +111,135 @@ export function TodayPage() {
             </div>
           </div>
         </article>
+      </PageFrame>
+    );
+  }
+
+  const { goal, progress, session } = data;
+
+  if (running && session.status === "active") {
+    return (
+      <SessionFlow
+        key={session.id}
+        onExit={() => {
+          setRunning(false);
+        }}
+        onFinished={() => {
+          setRunning(false);
+          notifyUsageChanged();
+          void load();
+        }}
+        session={session}
+      />
+    );
+  }
+
+  const header = (
+    <header className="page-head">
+      <div>
+        <p className="eyebrow">Hari ini · {formatDate(data.localDate)}</p>
+        <h1>{goal.title}</h1>
+      </div>
+      <div className="chip-row">
+        <span className="chip">
+          {progress.mastered}/{progress.total} dipahami
+        </span>
+      </div>
+    </header>
+  );
+
+  if (session.status === "completed") {
+    return (
+      <section className="page page-enter">
+        {header}
+        <article className="card stack">
+          <p className="card-label">
+            <span>SESI SELESAI</span>
+            <b>SAMPAI JUMPA BESOK</b>
+          </p>
+          <h2 className="session-title">Sesi hari ini sudah selesai</h2>
+          <p className="lede">
+            Review terjadwal akan muncul otomatis saat jatuh tempo. Konsep
+            berikutnya terbuka setelah prasyaratnya dikuasai.
+          </p>
+          <div className="form-actions">
+            <Link className="btn" to="/roadmap">
+              Lihat roadmap
+            </Link>
+          </div>
+        </article>
       </section>
     );
   }
 
-  const masteredCount = roadmap.concepts.filter(
-    (concept) => concept.status === "mastered"
-  ).length;
-  const nextConcept =
-    roadmap.concepts.find((concept) => concept.status === "available") ??
-    roadmap.concepts.find((concept) => concept.status === "learning") ??
-    null;
+  const { concept, recall } = session;
+  const recallCount = recall.length;
 
   return (
     <section className="page page-enter">
-      <header className="page-head">
-        <div>
-          <p className="eyebrow">Hari ini</p>
-          <h1>{roadmap.goal.title}</h1>
-        </div>
-      </header>
-
+      {header}
       <article className="card stack">
         <p className="card-label">
-          <span>GOAL AKTIF</span>
-          <b>
-            {masteredCount}/{roadmap.concepts.length} DIPAHAMI
-          </b>
+          <span>SESI HARI INI</span>
+          <b>±{goal.minutesPerDay} MENIT</b>
         </p>
-        <p className="lede">{roadmap.summary}</p>
-        {nextConcept ? (
-          <p className="concept-next">
-            <span className="concept-label">Konsep berikutnya:</span>{" "}
-            {nextConcept.title}
-          </p>
+
+        {concept ? (
+          <>
+            <h2 className="session-title">{concept.title}</h2>
+            <p className="lede">{concept.why}</p>
+            <div>
+              <p className="concept-label">Kriteria mastery</p>
+              <ul className="criteria-list">
+                {concept.masteryCriteria.map((criterion) => (
+                  <li key={criterion}>{criterion}</li>
+                ))}
+              </ul>
+            </div>
+          </>
+        ) : (
+          <>
+            <h2 className="session-title">Review saja hari ini</h2>
+            <p className="lede">
+              Tidak ada konsep baru yang bisa dibuka — fokus selesaikan review
+              yang jatuh tempo.
+            </p>
+          </>
+        )}
+
+        {recallCount > 0 ? (
+          <div>
+            <p className="concept-label">Recall jatuh tempo ({recallCount})</p>
+            <ul className="due-list">
+              {session.recall.map((item) => (
+                <li className="due-item" key={item.reviewItemId}>
+                  <span>{item.conceptTitle}</span>
+                  <span className="source-meta">
+                    interval {item.intervalDays} hari
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
         ) : null}
+
         <div className="form-actions">
-          <Link className="btn" to="/roadmap">
+          <button
+            className="btn"
+            onClick={() => {
+              setRunning(true);
+            }}
+            type="button"
+          >
+            {recallCount > 0 ? "Mulai sesi · Recall" : "Mulai sesi"}
+          </button>
+          <Link className="btn btn-ghost" to="/roadmap">
             Lihat roadmap
           </Link>
         </div>
         <p className="lede">
-          Sesi harian (recall, konsep, teach-back, umpan balik AI, jadwal
-          review) menyusul di tahap berikutnya.
+          Alur: recall review due → baca satu konsep → teach-back → umpan balik
+          AI → jadwal review berikutnya.
         </p>
       </article>
     </section>

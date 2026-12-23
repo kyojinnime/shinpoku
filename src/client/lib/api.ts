@@ -4,6 +4,7 @@ import type {
   GoalInput,
   RoadmapDto,
 } from "../../shared/roadmap";
+import type { AnswerResultDto, TodayResponse } from "../../shared/session";
 import type {
   ProviderInput,
   ProviderTestResult,
@@ -157,6 +158,26 @@ export const api = {
 
   createGoal: (input: GoalInput) =>
     request<CreateGoalResult>("/api/goals", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+
+  getToday: () => request<TodayResponse>("/api/today"),
+
+  submitRecall: (input: { answer: string; reviewItemId: string }) =>
+    request<AnswerResultDto>("/api/today/recall", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+
+  submitTeachBack: (input: { answer: string }) =>
+    request<AnswerResultDto>("/api/today/teach-back", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+
+  submitSelfCheck: (input: { answerId: string; passed: boolean }) =>
+    request<AnswerResultDto>("/api/today/self-check", {
       method: "POST",
       body: JSON.stringify(input),
     }),
