@@ -462,12 +462,12 @@ Konvensi: setiap task selesai jika acceptance criteria terpenuhi dan verifikasi 
 
 **Acceptance criteria:**
 
-- [ ] File export tidak memuat ciphertext/key/token apa pun.
-- [ ] Data yang diekspor konsisten (semua tabel ada, array kosong jika kosong).
+- [x] File export tidak memuat ciphertext/key/token apa pun.
+- [x] Data yang diekspor konsisten (semua tabel ada, array kosong jika kosong).
 
 **Verification:**
 
-- [ ] `bun run test tests/export.test.ts` (cek key terlarang tidak muncul di JSON).
+- [x] `bun run test tests/export.test.ts` (cek key terlarang tidak muncul di JSON).
 
 **Dependencies:** Task 6, Task 15, Task 17
 **Files likely touched:** `src/worker/routes/export.ts`, `src/client/screens/Settings.tsx`, `tests/export.test.ts`
@@ -481,13 +481,13 @@ Konvensi: setiap task selesai jika acceptance criteria terpenuhi dan verifikasi 
 
 **Acceptance criteria:**
 
-- [ ] Semua route memuat header keamanan; CSP tidak memblokir aset sendiri/font.
-- [ ] Service worker tidak menyimpan response `/api/*` (dicek di test/manual).
-- [ ] Tidak ada pelanggaran axe basic/console error pada layar utama; navigasi keyboard berfungsi.
+- [x] Semua route memuat header keamanan; CSP tidak memblokir aset sendiri/font.
+- [x] Service worker tidak menyimpan response `/api/*` (dicek di test/manual: preview production, Cache Storage hanya `/assets/*`, `/fonts/*`, `/icons/*`, shell).
+- [ ] Tidak ada pelanggaran axe basic/console error pada layar utama; navigasi keyboard berfungsi. (console error kosong, fokus keyboard `outline 2px solid` terlihat, overflow 390px 0 di 5 layar; audit axe otomatis belum dijalankan)
 
 **Verification:**
 
-- [ ] `bun run test`; `agent-browser` cek console/errors + screenshots terang/gelap; cek cache storage di browser.
+- [x] `bun run test`; `agent-browser` cek console/errors + tema terang/gelap + 390px; cek cache storage di browser (preview production).
 
 **Dependencies:** Task 3, Task 16, Task 18
 **Files likely touched:** `src/worker/index.ts`, `src/worker/middleware/security.ts`, `vite.config.ts`, `src/client/styles/tokens.css`, `src/client/App.tsx`
@@ -501,14 +501,14 @@ Konvensi: setiap task selesai jika acceptance criteria terpenuhi dan verifikasi 
 
 **Acceptance criteria:**
 
-- [ ] `bun run setup --help` jalan; langkah lokal (dev secrets) idempoten tanpa menimpa secret yang ada.
-- [ ] Tidak ada secret yang ditulis ke file ter-commit; `.gitignore` mencakup `.dev.vars` & `.cloudflare`.
-- [ ] README bisa diikuti dari nol oleh pemilik akun Cloudflare.
+- [x] `bun run setup --help` jalan; langkah lokal (dev secrets) idempoten tanpa menimpa secret yang ada.
+- [x] Tidak ada secret yang ditulis ke file ter-commit; `.gitignore` mencakup `.dev.vars` & `.cloudflare`.
+- [x] README bisa diikuti dari nol oleh pemilik akun Cloudflare.
 
 **Verification:**
 
-- [ ] Jalankan `bun run setup` di mode lokal (tanpa deploy) di mesin ini; cek file yang dihasilkan.
-- [ ] Review README terhadap brief (semua fitur & batasan v0.1).
+- [x] Jalankan `bun run setup` di mode lokal (tanpa deploy) di mesin ini; `.dev.vars` tidak berubah (hash sama), migrasi lokal selesai.
+- [x] Review README terhadap brief (semua fitur & batasan v0.1).
 
 **Dependencies:** Task 1, Task 9, Task 19
 **Files likely touched:** `scripts/setup.ts`, `README.md`, `.dev.vars.example`, `docs/openclaw.md`, `package.json`

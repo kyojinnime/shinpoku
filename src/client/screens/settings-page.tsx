@@ -409,6 +409,22 @@ export function SettingsPage() {
       </article>
 
       {usage ? <UsageSummaryCard summary={usage} /> : null}
+
+      <article className="card stack">
+        <p className="card-label">
+          <span>DATA PRIBADI</span>
+          <b>TANPA SECRET</b>
+        </p>
+        <p className="lede">
+          Unduh semua data belajar dan chat dalam JSON. API key terenkripsi,
+          token integrasi, dan secret aplikasi tidak pernah disertakan.
+        </p>
+        <div className="form-actions">
+          <a className="btn btn-ghost" download href="/api/export">
+            Export data (JSON)
+          </a>
+        </div>
+      </article>
     </section>
   );
 }

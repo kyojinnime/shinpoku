@@ -50,7 +50,11 @@ function ResultView({
 
   if (answerResult.status === "needs_self_check") {
     return (
-      <div className="feedback-card feedback-pending" role="status">
+      <div
+        aria-live="polite"
+        className="feedback-card feedback-pending"
+        role="status"
+      >
         <p className="feedback-title">AI belum bisa menilai jawaban ini</p>
         <p className="feedback-text">
           {answerResult.reason ??
@@ -99,6 +103,7 @@ function ResultView({
   const isPassed = answerResult.passed === true;
   return (
     <div
+      aria-live="polite"
       className={`feedback-card ${isPassed ? "feedback-pass" : "feedback-fail"}`}
       role="status"
     >

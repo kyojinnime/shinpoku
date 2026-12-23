@@ -80,9 +80,9 @@ Task detail (acceptance criteria + verifikasi) ada di `tasks/todo.md`.
 
 ### Phase 6 — Polish, export, setup, rilis
 
-- [ ] Task 21: Export JSON (tanpa secret) + tombol di Settings + tes
-- [ ] Task 22: Keamanan & PWA polish (header keamanan, CSP, rate limit chat, service worker hanya aset statis, aksesibilitas, empty/error/loading states, tema toggle)
-- [ ] Task 23: Setup script `bun run setup`, README lengkap, `.dev.vars.example`, panduan Access & OpenClaw
+- [x] Task 21: Export JSON (tanpa secret) + tombol di Settings + tes
+- [x] Task 22: Keamanan & PWA polish (header keamanan/CSP + `_headers`, rate limit chat 30/menit, service worker aset statis + offline shell, fokus/reduced-motion/aria-live, meta PWA, `theme-init.js`; audit axe otomatis belum)
+- [x] Task 23: Setup script `bun run setup`, README lengkap, `.dev.vars.example`, `docs/openclaw.md` (Access & OpenClaw)
 - [ ] Task 24: Verifikasi akhir (lint/typecheck/test/build, e2e agent-browser, buat repo GitHub public + push, deploy + Access + service token + smoke test — dengan konfirmasi)
 
 **Checkpoint G (rilis):** CI hijau di GitHub, URL `workers.dev` terlindungi Access, integrasi OpenClaw dites pemilik, README akurat.

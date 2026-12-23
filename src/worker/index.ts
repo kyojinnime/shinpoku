@@ -1,6 +1,8 @@
 import { Hono } from "hono";
 import type { Env } from "./env";
+import { securityHeaders } from "./middleware/security";
 import { chatRoutes } from "./routes/chat";
+import { exportRoutes } from "./routes/export";
 import { goalsRoutes, roadmapRoutes } from "./routes/goals";
 import { integrationRoutes } from "./routes/integration";
 import { proposalsRoutes } from "./routes/proposals";
@@ -12,6 +14,7 @@ export type { Env } from "./env";
 
 const app = new Hono<{ Bindings: Env }>();
 
+app.use("*", securityHeaders);
 app.get("/api/health", (c) => c.json({ ok: true, name: "shinpoku" }));
 app.route("/api/settings", settingsRoutes);
 app.route("/api/providers", providersRoutes);
@@ -22,5 +25,6 @@ app.route("/api/roadmap", roadmapRoutes);
 app.route("/api/today", todayRoutes);
 app.route("/api/chat", chatRoutes);
 app.route("/api/integration", integrationRoutes);
+app.route("/api/export", exportRoutes);
 
 export default app;

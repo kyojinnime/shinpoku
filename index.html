@@ -2,8 +2,20 @@
 <html data-theme="dark" lang="id">
   <head>
     <meta charset="UTF-8">
-    <meta content="width=device-width, initial-scale=1.0" name="viewport">
+    <meta
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+      name="viewport"
+    >
     <meta content="#0A0D12" name="theme-color">
+    <meta content="light dark" name="color-scheme">
+    <meta content="Shinpoku" name="application-name">
+    <meta content="yes" name="mobile-web-app-capable">
+    <meta content="yes" name="apple-mobile-web-app-capable">
+    <meta
+      content="black-translucent"
+      name="apple-mobile-web-app-status-bar-style"
+    >
+    <meta content="Shinpoku" name="apple-mobile-web-app-title">
     <meta
       content="Shinpoku — aplikasi belajar harian: goal, roadmap, sesi harian, dan review terjadwal."
       name="description"
@@ -12,31 +24,7 @@
     <link href="/icons/apple-touch-icon.png" rel="apple-touch-icon">
     <link href="/manifest.webmanifest" rel="manifest">
     <title>Shinpoku</title>
-    <script>
-    "use strict";
-    (() => {
-      try {
-        const stored = localStorage.getItem("shinpoku-theme");
-        let preference = "system";
-        if (stored === "light" || stored === "dark") {
-          preference = stored;
-        }
-        let resolved = preference;
-        if (preference === "system") {
-          resolved = matchMedia("(prefers-color-scheme: dark)").matches
-            ? "dark"
-            : "light";
-        }
-        document.documentElement.dataset.theme = resolved;
-        const meta = document.querySelector('meta[name="theme-color"]');
-        if (meta) {
-          meta.content = resolved === "dark" ? "#0A0D12" : "#F5F6FA";
-        }
-      } catch {
-        // localStorage bisa diblokir; biarkan default gelap.
-      }
-    })();
-    </script>
+    <script defer src="/theme-init.js"></script>
   </head>
   <body>
     <div id="root"></div>

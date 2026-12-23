@@ -1,10 +1,29 @@
+import type { MiddlewareHandler } from "hono";
 import { Hono } from "hono";
 import type { ChatStreamEvent } from "../../shared/chat";
 import type { AppEnv } from "../env";
+import { createRateLimiter } from "../lib/rate-limit";
 import { chatInputSchema } from "../lib/schemas";
 import { AIError } from "../services/ai";
 import { listChatMessages, runChat } from "../services/chat";
 import { jsonError } from "./settings";
+
+const chatLimiter = createRateLimiter({ limit: 30, windowMs: 60_000 });
+
+const chatRateLimit: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const client = c.req.header("cf-connecting-ip") ?? "local";
+  const result = chatLimiter.check(client);
+  if (!result.allowed) {
+    c.header("Retry-After", String(result.retryAfterSeconds));
+    return jsonError(
+      c,
+      429,
+      "rate_limited",
+      "Terlalu banyak pesan. Tunggu sebentar lalu coba lagi."
+    );
+  }
+  await next();
+};
 
 export const chatRoutes = new Hono<AppEnv>();
 
@@ -12,7 +31,7 @@ chatRoutes.get("/messages", async (c) =>
   c.json({ messages: await listChatMessages(c.env.DB) })
 );
 
-chatRoutes.post("/", async (c) => {
+chatRoutes.post("/", chatRateLimit, async (c) => {
   let body: unknown;
   try {
     body = await c.req.json();
