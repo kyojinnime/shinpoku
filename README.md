@@ -53,8 +53,8 @@ migrations/          migrasi SQL D1
 tests/               Vitest (Cloudflare Workers pool)
 tasks/               rencana & daftar tugas
 cloudflare.config.ts konfigurasi Worker, D1, assets, secrets (cf CLI 1.0)
-openclaw/            skill + cron + script OpenClaw (menyusul)
-docs/                dokumentasi
+openclaw/            skill + cron + script OpenClaw (lihat docs/openclaw.md)
+docs/                dokumentasi (integrasi OpenClaw, dll.)
 ```
 
 ## Lisensi

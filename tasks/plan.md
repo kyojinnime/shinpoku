@@ -73,10 +73,10 @@ Task detail (acceptance criteria + verifikasi) ada di `tasks/todo.md`.
 
 ### Phase 5 — Integrasi OpenClaw
 
-- [ ] Task 19: Endpoint `/api/integration/*` (context, today, research, chat-log, roadmap/propose) + auth Bearer + rate limit + tes
-- [ ] Task 20: Skill OpenClaw + contoh cron + script (context/today/research/chat-log/propose) + dokumentasi env
+- [x] Task 19: Endpoint `/api/integration/*` (context, today, research, chat-log, roadmap/propose) + auth Bearer + rate limit + tes
+- [x] Task 20: Skill OpenClaw + contoh cron + script (context/today/research/chat-log/propose/remind) + dokumentasi env (`docs/openclaw.md`)
 
-**Checkpoint F:** script integrasi dites terhadap dev Worker dengan token lokal (401 tanpa token, 200 dengan token).
+**Checkpoint F:** script integrasi dites terhadap dev Worker dengan token lokal (401 tanpa token, 200 dengan token); `remind` + `research` terverifikasi; review human sebelum rilis.
 
 ### Phase 6 — Polish, export, setup, rilis
 

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { roadmapPatchSchema } from "./proposal-schema";
 
 const httpUrl = z
   .string()
@@ -68,6 +69,35 @@ export const goalInputSchema = z
     level: z.enum(["pemula", "pernah_belajar", "paham_dasar"]),
     minutesPerDay: z.number().int().min(5).max(240).optional(),
     daysPerWeek: z.number().int().min(1).max(7).optional(),
+  })
+  .strict();
+
+export const researchInputSchema = z
+  .object({
+    queries: z
+      .array(z.string().trim().min(1).max(240))
+      .min(1, "Minimal satu query")
+      .max(5, "Maksimal 5 query"),
+    maxSearches: z.number().int().min(1).max(5).optional(),
+    maxPages: z.number().int().min(1).max(3).optional(),
+  })
+  .strict();
+
+export const chatLogInputSchema = z
+  .object({
+    role: z.enum(["user", "assistant"]),
+    content: z
+      .string()
+      .trim()
+      .min(1, "Konten tidak boleh kosong")
+      .max(6000, "Konten terlalu panjang (maks 6000 karakter)"),
+  })
+  .strict();
+
+export const integrationProposalSchema = z
+  .object({
+    summary: z.string().trim().min(5).max(300),
+    patch: roadmapPatchSchema,
   })
   .strict();
 

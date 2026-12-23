@@ -413,14 +413,14 @@ Konvensi: setiap task selesai jika acceptance criteria terpenuhi dan verifikasi 
 
 **Acceptance criteria:**
 
-- [ ] Tanpa/dengan token salah → 401; token benar → 200.
-- [ ] Rate limit mengembalikan 429 setelah batas terlampaui.
-- [ ] Semua payload tervalidasi; chat-log tersimpan dan muncul di riwayat; propose membuat proposal pending.
-- [ ] `/context` & `/today` menyertakan status budget & link PWA (`APP_URL`).
+- [x] Tanpa/dengan token salah → 401; token benar → 200.
+- [x] Rate limit mengembalikan 429 setelah batas terlampaui.
+- [x] Semua payload tervalidasi; chat-log tersimpan dan muncul di riwayat; propose membuat proposal pending.
+- [x] `/context` & `/today` menyertakan status budget & link PWA (`APP_URL`).
 
 **Verification:**
 
-- [ ] `bun run test tests/integration.test.ts`.
+- [x] `bun run test tests/integration.test.ts`.
 
 **Dependencies:** Task 15, Task 17, Task 11
 **Files likely touched:** `src/worker/routes/integration.ts`, `src/worker/lib/rate-limit.ts`, `src/worker/lib/schemas.ts`, `tests/integration.test.ts`
@@ -434,14 +434,14 @@ Konvensi: setiap task selesai jika acceptance criteria terpenuhi dan verifikasi 
 
 **Acceptance criteria:**
 
-- [ ] Script memanggil endpoint dev Worker dengan token lokal: tanpa token → error jelas, dengan token → JSON benar.
-- [ ] Instruksi jelas untuk URL, token, dan header Access (`CF-Access-Client-Id`/`CF-Access-Client-Secret`).
-- [ ] Format pesan pengingat sesuai keputusan (ringkas, tanpa follow-up, baris review hilang jika 0).
+- [x] Script memanggil endpoint dev Worker dengan token lokal: tanpa token → error jelas, dengan token → JSON benar.
+- [x] Instruksi jelas untuk URL, token, dan header Access (`CF-Access-Client-Id`/`CF-Access-Client-Secret`).
+- [x] Format pesan pengingat sesuai keputusan (ringkas, tanpa follow-up, baris review hilang jika 0).
 
 **Verification:**
 
-- [ ] Jalankan script terhadap `bun run dev` (dev bypass/token lokal).
-- [ ] Review dokumen terhadap docs OpenClaw terbaru.
+- [x] Jalankan script terhadap `bun run dev` (dev bypass/token lokal): tanpa env/token salah gagal jelas; `context` JSON benar (goal, konsep learning, budget, roadmap v2); `remind` format benar; `research` → `available:false`.
+- [x] Review dokumen terhadap docs OpenClaw terbaru (Context7: AgentSkills `SKILL.md`, skill workspace, `openclaw automations add` dengan `--command`/`--announce`).
 
 **Dependencies:** Task 19
 **Files likely touched:** `openclaw/skills/shinpoku/SKILL.md`, `openclaw/scripts/today.sh`, `openclaw/integration.ts`, `docs/openclaw.md`
@@ -451,7 +451,7 @@ Konvensi: setiap task selesai jika acceptance criteria terpenuhi dan verifikasi 
 
 ## Checkpoint F (setelah Task 19–20)
 
-- [ ] Tes integrasi hijau; script OpenClaw dites terhadap dev Worker.
+- [x] Tes integrasi hijau; script OpenClaw dites terhadap dev Worker.
 - [ ] Review dengan human sebelum lanjut ke rilis.
 
 ---

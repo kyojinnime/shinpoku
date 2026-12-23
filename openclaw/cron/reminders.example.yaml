@@ -1,0 +1,48 @@
+# Contoh cron pengingat Shinpoku untuk OpenClaw.
+# Satu pengingat per hari, jam fleksibel — ubah schedule/timezone sesuai kebutuhanmu.
+# Format output script `remind` sudah final (6–8 baris, baris review hilang jika 0).
+#
+# Daftarkan job dengan CLI (OpenClaw memakai `automations`, `cron` tetap alias):
+#
+#   openclaw automations add \
+#     --name "shinpoku-reminder" \
+#     --cron "0 7 * * *" \
+#     --tz "Asia/Jakarta" \
+#     --command "bun ~/.openclaw/workspace/skills/shinpoku/scripts/shinpoku.ts remind" \
+#     --command-cwd "$HOME" \
+#     --announce \
+#     --channel telegram \
+#     --to "<chat_id_telegram_kamu>"
+#
+# Pastikan env SHINPOKU_URL, INTEGRATION_TOKEN, dan (di production) CF-Access-Client-Id /
+# CF-Access-Client-Secret tersedia untuk proses OpenClaw. Jangan menaruh nilai secret di file ini.
+#
+# File ini dokumentasi konfigurasi yang setara; jangan langsung dimuat sebagai config OpenClaw
+# tanpa mencocokkan versi OpenClaw yang terpasang (`openclaw --version`).
+
+jobs:
+  - name: shinpoku-reminder
+    enabled: true
+    schedule: "0 7 * * *" # setiap hari jam 07:00 waktu lokal
+    timezone: "Asia/Jakarta"
+    session: isolated
+    command:
+      - bun
+      - ~/.openclaw/workspace/skills/shinpoku/scripts/shinpoku.ts
+      - remind
+    commandCwd: ~
+    announce: true
+    delivery:
+      channel: telegram
+      # Ganti dengan chat_id Telegram kamu (angka, mis. -1001234567890 atau id pribadi).
+      to: "<chat_id_telegram_kamu>"
+
+  # Contoh kedua: pengingat malam (pilih salah satu atau ubah jamnya).
+  # - name: shinpoku-reminder-malam
+  #   enabled: false
+  #   schedule: "0 20 * * *"
+  #   timezone: "Asia/Jakarta"
+  #   session: isolated
+  #   command: ["bun", "~/.openclaw/workspace/skills/shinpoku/scripts/shinpoku.ts", "remind"]
+  #   announce: true
+  #   delivery: { channel: telegram, to: "<chat_id_telegram_kamu>" }
