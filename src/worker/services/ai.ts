@@ -86,7 +86,7 @@ function budgetWarning(budget: BudgetStatus): string {
   return `Budget bulan ini terpakai ${budget.percent}% ($${budget.spentUsd.toFixed(2)} dari $${budget.budgetCapUsd.toFixed(2)}). Peringatan di 80%, panggilan AI diblokir di 100%.`;
 }
 
-async function getOrCreateSessionId(db: D1Database): Promise<string> {
+export async function getOrCreateSessionId(db: D1Database): Promise<string> {
   const existing = await firstRow<{ value: string }>(
     db,
     "SELECT value FROM settings WHERE key = 'client_session_id'"

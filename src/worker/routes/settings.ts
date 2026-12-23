@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { AppEnv } from "../env";
 import { providerInputSchema, settingsUpdateSchema } from "../lib/schemas";
+import { testProviderConnection } from "../services/provider-test";
 import {
   activateProvider,
   createProvider,
@@ -131,6 +132,19 @@ providersRoutes.post("/:id/activate", async (c) => {
       c.req.param("id")
     );
     return c.json({ provider });
+  } catch (error) {
+    return settingsErrorResponse(c, error);
+  }
+});
+
+providersRoutes.post("/:id/test", async (c) => {
+  try {
+    const result = await testProviderConnection(
+      c.env.DB,
+      c.env.APP_SECRET,
+      c.req.param("id")
+    );
+    return c.json({ result });
   } catch (error) {
     return settingsErrorResponse(c, error);
   }

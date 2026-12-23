@@ -42,6 +42,36 @@ export interface SettingsUpdateInput {
   timezone?: string;
 }
 
+export interface ProviderTestSuccess {
+  budget: {
+    budgetCapUsd: number;
+    level: "ok" | "warning" | "blocked";
+    percent: number;
+    spentUsd: number;
+  };
+  costMicros: number;
+  latencyMs: number;
+  ok: true;
+  reply: string;
+  usage: {
+    estimated: boolean;
+    tokensIn: number;
+    tokensOut: number;
+  };
+}
+
+export interface ProviderTestFailure {
+  error: {
+    code: string;
+    message: string;
+    status: number | null;
+  };
+  latencyMs: number;
+  ok: false;
+}
+
+export type ProviderTestResult = ProviderTestSuccess | ProviderTestFailure;
+
 export interface ProviderPreset {
   baseUrl: string;
   id: string;

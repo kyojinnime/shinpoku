@@ -1,6 +1,10 @@
 import type { FormEvent } from "react";
 import { useCallback, useEffect, useState } from "react";
-import type { PublicProvider, SettingsDto } from "../../shared/settings";
+import type {
+  ProviderTestResult,
+  PublicProvider,
+  SettingsDto,
+} from "../../shared/settings";
 import type { UsageSummary } from "../../shared/usage";
 import { ProviderForm } from "../components/provider-form";
 import { ProviderList } from "../components/provider-list";
@@ -40,6 +44,10 @@ export function SettingsPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [testingId, setTestingId] = useState<string | null>(null);
+  const [testResults, setTestResults] = useState<
+    Record<string, ProviderTestResult | undefined>
+  >({});
 
   const [activeId, setActiveId] = useState("");
   const [budget, setBudget] = useState("5");
@@ -81,9 +89,27 @@ export function SettingsPage() {
     setNotice(message);
     setActionError(null);
     setConfirmDeleteId(null);
+    setTestResults({});
     await loadAll();
     if (provider.isActive) {
       setActiveId(provider.id);
+    }
+  }
+
+  async function handleTest(provider: PublicProvider) {
+    setTestingId(provider.id);
+    setActionError(null);
+    try {
+      const result = await api.testProvider(provider.id);
+      setTestResults((previous) => ({ ...previous, [provider.id]: result }));
+      if (result.ok) {
+        setUsage(await api.getUsage());
+        notifyUsageChanged();
+      }
+    } catch (error) {
+      setActionError(formatApiError(error));
+    } finally {
+      setTestingId(null);
     }
   }
 
@@ -276,7 +302,10 @@ export function SettingsPage() {
             setNotice(null);
           }}
           onRequestDelete={(provider) => setConfirmDeleteId(provider.id)}
+          onTest={handleTest}
           providers={providers}
+          testingId={testingId}
+          testResults={testResults}
         />
       </article>
 

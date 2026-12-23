@@ -652,6 +652,27 @@ select.input {
   color: var(--warn);
 }
 
+.provider-test {
+  padding: 8px 10px;
+  margin: 0;
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.provider-test-ok {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+}
+
+.provider-test-error {
+  color: var(--warn);
+  background: var(--warn-soft);
+  border-color: var(--warn);
+}
+
 @media (max-width: 720px) {
   .form-grid,
   .provider-meta {

@@ -199,12 +199,13 @@ Konvensi: setiap task selesai jika acceptance criteria terpenuhi dan verifikasi 
 
 **Acceptance criteria:**
 
-- [ ] Sukses & gagal (401/404/network) ditampilkan jelas di UI tanpa membocorkan key.
-- [ ] Panggilan tes tercatat di usage dan tunduk pada budget cap.
+- [x] Sukses & gagal (401/404/network) ditampilkan jelas di UI tanpa membocorkan key.
+- [x] Panggilan tes tercatat di usage dan tunduk pada budget cap.
 
 **Verification:**
 
-- [ ] `bun run test tests/providers-test-endpoint.test.ts`.
+- [x] `bun run test tests/providers-test-endpoint.test.ts`.
+- [x] UI dites dengan key palsu (401 nyata dari OpenCode Go tampil: "Gagal (auth_error 401): Invalid credential").
 - [ ] Manual dengan key OpenCode Go asli lewat UI lokal: hasil sesuai; jika gagal, pesan error informatif (dicatat di brief).
 
 **Dependencies:** Task 9

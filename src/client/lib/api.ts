@@ -1,5 +1,6 @@
 import type {
   ProviderInput,
+  ProviderTestResult,
   PublicProvider,
   SettingsDto,
   SettingsUpdateInput,
@@ -133,6 +134,14 @@ export const api = {
     }),
 
   getUsage: () => request<UsageSummary>("/api/usage"),
+
+  testProvider: async (id: string) =>
+    (
+      await request<{ result: ProviderTestResult }>(
+        `/api/providers/${encodeURIComponent(id)}/test`,
+        { method: "POST" }
+      )
+    ).result,
 };
 
 export function notifyUsageChanged(): void {

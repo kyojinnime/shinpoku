@@ -28,12 +28,12 @@ interface SettingRow {
 
 export class SettingsError extends Error {
   readonly code: string;
-  readonly status: 400 | 404;
+  readonly status: 400 | 402 | 404;
 
   constructor(
     code: string,
     message: string,
-    status: 400 | 404 = 400,
+    status: 400 | 402 | 404 = 400,
     options?: { cause?: unknown }
   ) {
     super(message, options);
