@@ -138,13 +138,13 @@ Konvensi: setiap task selesai jika acceptance criteria terpenuhi dan verifikasi 
 
 **Acceptance criteria:**
 
-- [ ] Non-stream mengembalikan teks + usage; stream menghasilkan delta berurutan dan usage/estimasi.
-- [ ] Error HTTP 4xx/5xx/timeout dipetakan ke error terstruktur.
-- [ ] Header wajib (User-Agent, session) terkirim (dicek di test fetch mock).
+- [x] Non-stream mengembalikan teks + usage; stream menghasilkan delta berurutan dan usage/estimasi.
+- [x] Error HTTP 4xx/5xx/timeout dipetakan ke error terstruktur.
+- [x] Header wajib (User-Agent, session) terkirim (dicek di test fetch mock).
 
 **Verification:**
 
-- [ ] `bun run test tests/adapters-openai.test.ts` (fetch mock).
+- [x] `bun run test tests/adapters-openai.test.ts` (fetch mock).
 
 **Dependencies:** Task 1
 **Files likely touched:** `src/worker/adapters/types.ts`, `src/worker/adapters/openai.ts`, `tests/adapters-openai.test.ts`
@@ -158,13 +158,13 @@ Konvensi: setiap task selesai jika acceptance criteria terpenuhi dan verifikasi 
 
 **Acceptance criteria:**
 
-- [ ] Non-stream & stream mengembalikan teks + usage.
-- [ ] Error 4xx/5xx/overloaded dipetakan ke error terstruktur.
-- [ ] Lolos contract test bersama dengan adapter OpenAI.
+- [x] Non-stream & stream mengembalikan teks + usage.
+- [x] Error 4xx/5xx/overloaded dipetakan ke error terstruktur.
+- [x] Lolos contract test bersama dengan adapter OpenAI.
 
 **Verification:**
 
-- [ ] `bun run test tests/adapters-anthropic.test.ts tests/adapters-contract.test.ts`.
+- [x] `bun run test tests/adapters-anthropic.test.ts tests/adapters-contract.test.ts`.
 
 **Dependencies:** Task 7
 **Files likely touched:** `src/worker/adapters/anthropic.ts`, `src/worker/adapters/index.ts`, `tests/adapters-anthropic.test.ts`, `tests/adapters-contract.test.ts`
@@ -178,13 +178,14 @@ Konvensi: setiap task selesai jika acceptance criteria terpenuhi dan verifikasi 
 
 **Acceptance criteria:**
 
-- [ ] Urutan fallback teruji (provider pertama gagal → provider kedua dipakai; usage dicatat per panggilan).
-- [ ] Budget 79.9% lolos, 80% beri peringatan, 100% blokir tanpa memanggil fetch.
-- [ ] `cost_micros = round(in*price_in + out*price_out)`; bulan dihitung pakai timezone settings.
+- [x] Urutan fallback teruji (provider pertama gagal → provider kedua dipakai; usage dicatat per panggilan).
+- [x] Budget 79.9% lolos, 80% beri peringatan, 100% blokir tanpa memanggil fetch.
+- [x] `cost_micros = round(in*price_in + out*price_out)`; bulan dihitung pakai timezone settings.
 
 **Verification:**
 
-- [ ] `bun run test tests/ai-router.test.ts tests/budget.test.ts`.
+- [x] `bun run test tests/ai-router.test.ts tests/budget.test.ts`.
+- [x] `agent-browser`: chip budget & kartu pemakaian tampil (level warning 84%), terang/gelap & 390px tanpa overflow.
 
 **Dependencies:** Task 4, Task 5, Task 6, Task 7, Task 8
 **Files likely touched:** `src/worker/services/ai.ts`, `src/worker/services/budget.ts`, `src/worker/routes/usage.ts`, `src/client/components/BudgetMeter.tsx`, `tests/ai-router.test.ts`

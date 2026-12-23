@@ -4,6 +4,9 @@ import type {
   SettingsDto,
   SettingsUpdateInput,
 } from "../../shared/settings";
+import type { UsageSummary } from "../../shared/usage";
+
+export const USAGE_CHANGED_EVENT = "shinpoku:usage-changed";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -128,4 +131,10 @@ export const api = {
     request<{ ok: true }>(`/api/providers/${encodeURIComponent(id)}`, {
       method: "DELETE",
     }),
+
+  getUsage: () => request<UsageSummary>("/api/usage"),
 };
+
+export function notifyUsageChanged(): void {
+  window.dispatchEvent(new Event(USAGE_CHANGED_EVENT));
+}

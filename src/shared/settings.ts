@@ -65,8 +65,8 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     label: "OpenCode Console",
     name: "OpenCode Console",
     protocol: "openai",
-    baseUrl: "https://opencode.ai/inference",
-    note: "Kredit pay-as-you-go OpenCode Console.",
+    baseUrl: "https://opencode.ai/inference/openai/v1",
+    note: "Kredit pay-as-you-go OpenCode Console (endpoint OpenAI-compatible).",
   },
   {
     id: "openrouter",

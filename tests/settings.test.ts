@@ -1,8 +1,9 @@
 import { SELF } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import type { PublicProvider, SettingsDto } from "../src/shared/settings";
 import { decryptSecret } from "../src/worker/lib/crypto";
+import { resetDatabase } from "./reset-db";
 
 const API = "http://example.com/api";
 
@@ -55,6 +56,8 @@ async function createProvider(body: unknown): Promise<PublicProvider> {
   expect(res.status).toBe(201);
   return ((await res.json()) as { provider: PublicProvider }).provider;
 }
+
+beforeEach(resetDatabase);
 
 describe("settings & providers API", () => {
   it("mengembalikan settings default", async () => {

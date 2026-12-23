@@ -1,9 +1,11 @@
 import type { FormEvent } from "react";
 import { useCallback, useEffect, useState } from "react";
 import type { PublicProvider, SettingsDto } from "../../shared/settings";
+import type { UsageSummary } from "../../shared/usage";
 import { ProviderForm } from "../components/provider-form";
 import { ProviderList } from "../components/provider-list";
-import { api, formatApiError } from "../lib/api";
+import { UsageSummaryCard } from "../components/usage-summary";
+import { api, formatApiError, notifyUsageChanged } from "../lib/api";
 
 const TIMEZONE_SUGGESTIONS = [
   "Asia/Jakarta",
@@ -29,6 +31,7 @@ function syncGeneralForm(
 export function SettingsPage() {
   const [settings, setSettings] = useState<SettingsDto | null>(null);
   const [providers, setProviders] = useState<PublicProvider[]>([]);
+  const [usage, setUsage] = useState<UsageSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -49,12 +52,14 @@ export function SettingsPage() {
   const loadAll = useCallback(async () => {
     setLoadError(null);
     try {
-      const [nextSettings, nextProviders] = await Promise.all([
+      const [nextSettings, nextProviders, nextUsage] = await Promise.all([
         api.getSettings(),
         api.listProviders(),
+        api.getUsage(),
       ]);
       setSettings(nextSettings);
       setProviders(nextProviders);
+      setUsage(nextUsage);
       syncGeneralForm(nextSettings, {
         setActiveId,
         setBudget,
@@ -138,6 +143,8 @@ export function SettingsPage() {
       setSettings(updated);
       setTavilyKey("");
       syncGeneralForm(updated, { setActiveId, setBudget, setTimezone });
+      setUsage(await api.getUsage());
+      notifyUsageChanged();
       setGeneralNotice("Pengaturan disimpan.");
     } catch (error) {
       setGeneralError(formatApiError(error));
@@ -371,6 +378,8 @@ export function SettingsPage() {
           </div>
         </form>
       </article>
+
+      {usage ? <UsageSummaryCard summary={usage} /> : null}
     </section>
   );
 }

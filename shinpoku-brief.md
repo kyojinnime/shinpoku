@@ -117,7 +117,7 @@ OpenClaw di komputer user
   - Anthropic Messages: Claude API atau endpoint Anthropic-compatible.
 - **Preset awal:**
   - OpenCode Go: base `https://opencode.ai/inference/go`, protocol sesuai model.
-  - OpenCode Console (pay-as-you-go, dulu Zen): base `https://opencode.ai/inference`.
+  - OpenCode Console (pay-as-you-go, dulu Zen): base `https://opencode.ai/inference` (endpoint OpenAI-compatible: `https://opencode.ai/inference/openai/v1`; adapter menormalkan base URL).
   - OpenRouter: base `https://openrouter.ai/api/v1`.
   - Anthropic API: base `https://api.anthropic.com`.
 - Provider, model, base URL, dan API key bisa diganti dari Settings.

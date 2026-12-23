@@ -1,4 +1,5 @@
 import { NavLink, Outlet } from "react-router";
+import { BudgetChip } from "./budget-chip";
 import { ThemeToggle } from "./theme-toggle";
 
 const NAV_LINKS = [
@@ -31,6 +32,7 @@ export function AppShell() {
           ))}
         </nav>
         <div className="header-actions">
+          <BudgetChip />
           <ThemeToggle />
         </div>
       </header>

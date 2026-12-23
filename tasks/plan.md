@@ -41,9 +41,9 @@ Task detail (acceptance criteria + verifikasi) ada di `tasks/todo.md`.
 - [x] Task 4: Migrasi D1 awal (semua tabel + index) + helper DB + tes migrasi
 - [x] Task 5: Modul kripto AES-GCM + timing-safe compare + tes
 - [x] Task 6: API & UI Settings (provider CRUD, key terenkripsi tersamar, preset, harga, budget, timezone)
-- [ ] Task 7: Adapter OpenAI-compatible (stream & non-stream, usage, error) + tes
-- [ ] Task 8: Adapter Anthropic Messages (stream & non-stream, usage, error) + tes
-- [ ] Task 9: Router AI + fallback otomatis + budget guard + pencatatan usage + endpoint/UI usage
+- [x] Task 7: Adapter OpenAI-compatible (stream & non-stream, usage, error) + tes
+- [x] Task 8: Adapter Anthropic Messages (stream & non-stream, usage, error) + tes
+- [x] Task 9: Router AI + fallback otomatis + budget guard + pencatatan usage + endpoint/UI usage
 - [ ] Task 10: Endpoint tes koneksi provider + tes manual dengan key OpenCode Go
 
 **Checkpoint B:** tes hijau; tes koneksi OpenCode Go berhasil (atau error jelas + fallback teruji); usage tercatat; budget 80%/100% teruji.

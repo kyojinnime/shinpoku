@@ -1,6 +1,9 @@
 import { env } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { allRows, firstRow, newId, nowIso, runQuery } from "../src/worker/db";
+import { resetDatabase } from "./reset-db";
+
+beforeEach(resetDatabase);
 
 describe("migrasi D1 awal", () => {
   it("membuat semua tabel domain dan mengisi settings default", async () => {
