@@ -216,9 +216,9 @@ Konvensi: setiap task selesai jika acceptance criteria terpenuhi dan verifikasi 
 
 ## Checkpoint B (setelah Task 4–10)
 
-- [ ] Semua tes hijau; lint/typecheck/build hijau.
-- [ ] Tes koneksi OpenCode Go dijalankan dengan key asli (diisi user lewat UI).
-- [ ] Budget guard & pencatatan usage terbukti di test.
+- [x] Semua tes hijau; lint/typecheck/build hijau.
+- [x] Tes koneksi OpenCode Go dijalankan dengan key asli (diisi user lewat UI) — berhasil dengan `deepseek-v4.1-flash`.
+- [x] Budget guard & pencatatan usage terbukti di test.
 
 ---
 

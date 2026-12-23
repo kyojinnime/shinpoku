@@ -262,7 +262,9 @@ Semua endpoint `/api/integration/*` memerlukan `Authorization: Bearer <INTEGRATI
 ### Sudah dikunci (Ronde 2 — lingkungan)
 
 - **AI key:** API key OpenCode Go sudah tersedia dan siap dites di tahap 1. Belum ada key lain.
-- **Tes jalur OpenCode Go (Task 10):** dengan key palsu, endpoint `https://opencode.ai/inference/go/openai/v1/chat/completions` mengembalikan 401 "Invalid credential" dalam ±0,6 dtk dan UI menampilkannya dengan jelas. Tes dengan key asli belum dilakukan (menunggu user menempel key di Settings lokal).
+- **Tes key asli OpenCode Go (Task 10): BERHASIL** dengan model **`deepseek-v4.1-flash`** (23 Des 2026; 38 token input / 14 token output, usage aktual dari provider, `estimated=false`). Model default yang dipakai: `deepseek-v4.1-flash` (bukan kimi).
+  - Dari `GET https://opencode.ai/inference/go/v1/models` (23 Des 2026): harga list input $0.15 / output $0.60 per 1J token (cache read $0.003), context 1.000.000, output maks 384.000, **tools + structured output + reasoning didukung**, ZDR 0 hari, allowance Go $100/bulan ekuivalen untuk model ini. Peak multiplier ×2 (Sen–Jum UTC 01–04 & 06–10 = WIB 08–11 & 13–17) belum dihitung di estimasi biaya lokal.
+  - Harga di Settings untuk provider ini masih 0/0, jadi biaya lokal tercatat $0 (sesuai keputusan: dalam langganan Go tidak menambah biaya).
 - **Fallback AI:** otomatis dari key yang tersedia — coba OpenCode Go dulu; kalau gagal/limit, pakai provider pertama yang key-nya terisi (urut: OpenCode Console → OpenRouter → Anthropic API). Saat ini baru Go.
 - **Tavily:** belum ada key; app dibangun tanpa riset dulu (degrade gracefully, key bisa diisi nanti di Settings).
 - **OpenClaw:** terpasang via npm, versi `2026.12.16`; update tersedia `2026.12.18` (stable). Node lokal `24.22.2` di bawah patch keamanan Des 2026 — disarankan upgrade ke Node `24.24.0+` atau `26.15.1+` saat setup. Status provider `opencode-go` di OpenClaw belum dikonfirmasi; cek saat setup.
