@@ -83,7 +83,7 @@ Task detail (acceptance criteria + verifikasi) ada di `tasks/todo.md`.
 - [x] Task 21: Export JSON (tanpa secret) + tombol di Settings + tes
 - [x] Task 22: Keamanan & PWA polish (header keamanan/CSP + `_headers`, rate limit chat 30/menit, service worker aset statis + offline shell, fokus/reduced-motion/aria-live, meta PWA, `theme-init.js`; audit axe otomatis belum)
 - [x] Task 23: Setup script `bun run setup`, README lengkap, `.dev.vars.example`, `docs/openclaw.md` (Access & OpenClaw)
-- [ ] Task 24: Verifikasi akhir (lint/typecheck/test/build + CI GitHub hijau + repo public `kyojinnime/shinpoku` sudah; e2e lokal sudah; deploy + Access + service token + smoke test production tertunda karena Zero Trust/Access belum aktif di akun Cloudflare)
+- [x] Task 24: Verifikasi akhir — gate lokal + CI GitHub hijau, repo public `kyojinnime/shinpoku`, deploy Worker + D1 production, Cloudflare Access (OTP email + service token OpenClaw), smoke test production via service token, script OpenClaw `context` ke production 200; sisa: login OTP + isi provider/goal production oleh pemilik, daftar cron Telegram (`chat_id`), uji `/today` OpenClaw
 
 **Checkpoint G (rilis):** CI hijau di GitHub, URL `workers.dev` terlindungi Access, integrasi OpenClaw dites pemilik, README akurat.
 

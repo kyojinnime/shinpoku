@@ -10,7 +10,7 @@ Aplikasi belajar harian personal (PWA) yang mengubah goal belajar menjadi roadma
 
 Status: **Phase 0–6 selesai di lokal** — scaffold/CI/shell dua tema, D1 + enkripsi, Settings/provider, adapter AI + fallback + budget/usage, tes koneksi provider, riset Tavily opsional, generate roadmap + UI onboarding/Roadmap, review scheduler + sesi harian + penilaian AI + self-check + UI Today, chat streaming + tools + proposal roadmap + UI chat, endpoint integrasi OpenClaw + skill/cron/script/CLI, export JSON, header keamanan + PWA/service worker, dan `bun run setup`.
 
-Repo GitHub public: `https://github.com/kyojinnime/shinpoku` (CI hijau). D1 production `shinpoku` sudah dibuat dan migrasi diterapkan. **Production deploy + Cloudflare Access tertunda**: akun Cloudflare belum mengaktifkan Zero Trust/Access dan token CLI belum punya scope Zero Trust; Worker production sementara dihapus agar URL `workers.dev` tidak terbuka tanpa login. Uji OpenClaw di perangkat pemilik juga belum dilakukan.
+Repo GitHub public: `https://github.com/kyojinnime/shinpoku` (CI hijau). **Production aktif** di `https://shinpoku.zeniku-kyojinnime.workers.dev` di belakang Cloudflare Access (login One-time PIN untuk pemilik; service token `OpenClaw` untuk mesin) dengan D1 production `shinpoku` yang sudah dimigrasi. Data production masih kosong: setelah login OTP pertama, isi provider AI + API key di Pengaturan lalu buat goal di Onboarding. Skill OpenClaw tersalin ke `~/.openclaw/workspace/skills/shinpoku`; kredensial production untuk script OpenClaw ada di `.dev.vars.openclaw` (lokal, tidak di-commit), dan cron Telegram belum didaftarkan (butuh `chat_id` pemilik). Uji `/context` dari script OpenClaw ke URL production sudah 200; `/today` masih 404 sampai goal production dibuat.
 
 ## Fitur
 

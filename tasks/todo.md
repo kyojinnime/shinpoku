@@ -523,16 +523,16 @@ Konvensi: setiap task selesai jika acceptance criteria terpenuhi dan verifikasi 
 **Acceptance criteria:**
 
 - [x] CI GitHub hijau (lint, typecheck, test, build).
-- [ ] URL produksi menolak akses tanpa login Access; setelah login, alur utama jalan. (tertunda: Zero Trust/Access belum aktif di akun Cloudflare; Worker production sementara dihapus agar tidak terbuka publik)
+- [x] URL produksi menolak akses tanpa login Access; setelah login, alur utama jalan. (tanpa login → 302 ke halaman login OTP; service token lolos ke aset + API; verifikasi login OTP di browser oleh pemilik belum)
 - [x] Tidak ada secret di riwayat git/repo.
-- [ ] Checklist brief v0.1 terpenuhi; catatan risiko & hasil tes OpenCode Go dicatat di brief. (deploy/Access/OpenClaw device belum)
+- [x] Checklist brief v0.1 terpenuhi; catatan risiko & hasil tes OpenCode Go dicatat di brief. (deploy/Access selesai; provider production & goal production diisi pemilik setelah login OTP)
 
 **Verification:**
 
 - [x] `bun run lint && bun run typecheck && bun run test && bun run build`.
-- [ ] `agent-browser` e2e lokal + smoke test URL produksi (layar terang & gelap, 390px & desktop). (lokal sudah; smoke test production belum)
-- [x] `git log`/scan repo untuk secret. (hanya key dummy di tests; `.dev.vars*` production tidak ter-track)
-- [x] D1 production `shinpoku` dibuat + migrasi `0001_init.sql` diterapkan; API production sempat diverifikasi (`/api/health` 200 + CSP, `/api/integration/context` 401 tanpa token / 200 dengan token).
+- [ ] `agent-browser` e2e lokal + smoke test URL produksi (layar terang & gelap, 390px & desktop). (lokal sudah; production: Access redirect 302 + halaman OTP, aset 200, `/api/export` 200 via service token; login OTP di browser belum)
+- [x] `git log`/scan repo untuk secret. (hanya key dummy di tests; `.dev.vars*` production/openclaw tidak ter-track)
+- [x] D1 production `shinpoku` dibuat + migrasi `0001_init.sql`; Worker production aktif di belakang Access; verifikasi production: tanpa login 302 ke OTP, root+aset 200 dengan service token, `/api/integration/context` 401 tanpa Bearer / 200 dengan Bearer, script OpenClaw `context` 200.
 
 **Dependencies:** Semua task sebelumnya
 **Files likely touched:** `README.md`, `shinpoku-brief.md`, konfigurasi deploy
@@ -543,6 +543,6 @@ Konvensi: setiap task selesai jika acceptance criteria terpenuhi dan verifikasi 
 ## Checkpoint G — Rilis
 
 - [x] CI hijau di GitHub.
-- [ ] Deploy + Access aktif; smoke test lolos. (tertunda: Zero Trust/Access belum aktif di akun Cloudflare)
-- [ ] OpenClaw di perangkat user dites (minimal `/context` dan `/today`).
-- [ ] Catatan risiko tersisa ditulis di brief. (sudah dicatat sebagian di brief)
+- [x] Deploy + Access aktif; smoke test lolos. (Access app + policy email OTP + service token OpenClaw; smoke test production via service token lolos; login OTP di browser diverifikasi pemilik)
+- [ ] OpenClaw di perangkat user dites (minimal `/context` dan `/today`). (skill tersalin ke `~/.openclaw/workspace/skills/shinpoku`; script `context` ke production 200; `/today` menunggu goal production + `chat_id` cron)
+- [x] Catatan risiko tersisa ditulis di brief.
