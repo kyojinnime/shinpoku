@@ -2,11 +2,26 @@ import type { ProviderProtocol } from "../../shared/settings";
 
 export const USER_AGENT = "shinpoku/0.1";
 
-export type ChatRole = "system" | "user" | "assistant";
+export type ChatRole = "system" | "user" | "assistant" | "tool";
+
+export interface ToolCall {
+  arguments: string;
+  id: string;
+  name: string;
+}
+
+export interface ToolDefinition {
+  description: string;
+  name: string;
+  parameters: Record<string, unknown>;
+}
 
 export interface ChatMessage {
   content: string;
   role: ChatRole;
+  toolCallId?: string;
+  toolCalls?: ToolCall[];
+  toolName?: string;
 }
 
 export interface AdapterProvider {
@@ -23,6 +38,7 @@ export interface AdapterRequest {
   messages: ChatMessage[];
   sessionId: string;
   temperature?: number;
+  tools?: ToolDefinition[];
 }
 
 export interface TokenUsage {
@@ -33,10 +49,12 @@ export interface TokenUsage {
 
 export interface AdapterResult extends TokenUsage {
   text: string;
+  toolCalls?: ToolCall[];
 }
 
 export type AdapterStreamEvent =
-  { text: string; type: "delta" } | { type: "done"; usage: TokenUsage };
+  | { text: string; type: "delta" }
+  | { toolCalls?: ToolCall[]; type: "done"; usage: TokenUsage };
 
 export interface AIAdapter {
   generate: (
@@ -84,6 +102,9 @@ export function estimateMessagesTokens(messages: ChatMessage[]): number {
   let total = 0;
   for (const message of messages) {
     total += 4 + estimateTokens(message.content);
+    if (message.toolCalls) {
+      total += estimateTokens(JSON.stringify(message.toolCalls));
+    }
   }
   return total;
 }

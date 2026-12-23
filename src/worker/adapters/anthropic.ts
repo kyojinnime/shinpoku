@@ -13,7 +13,10 @@ import type {
   AdapterResult,
   AdapterStreamEvent,
   AIAdapter,
+  ChatMessage,
   TokenUsage,
+  ToolCall,
+  ToolDefinition,
 } from "./types";
 import {
   AdapterError,
@@ -42,24 +45,94 @@ function extractAnthropicUsage(usage: unknown): TokenUsage | null {
   };
 }
 
+function parseArgsObject(argumentsText: string): Record<string, unknown> {
+  try {
+    const parsed: unknown = JSON.parse(argumentsText);
+    return isRecord(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function toAnthropicAssistantContent(message: ChatMessage): unknown {
+  if (!message.toolCalls?.length) {
+    return message.content;
+  }
+  const blocks: Record<string, unknown>[] = [];
+  if (message.content) {
+    blocks.push({ type: "text", text: message.content });
+  }
+  for (const call of message.toolCalls) {
+    blocks.push({
+      type: "tool_use",
+      id: call.id,
+      name: call.name,
+      input: parseArgsObject(call.arguments),
+    });
+  }
+  return blocks;
+}
+
+function toAnthropicConversation(
+  messages: ChatMessage[]
+): { content: unknown; role: "user" | "assistant" }[] {
+  const out: { content: unknown; role: "user" | "assistant" }[] = [];
+  let pendingToolResults: Record<string, unknown>[] = [];
+  const flushToolResults = () => {
+    if (pendingToolResults.length > 0) {
+      out.push({ role: "user", content: pendingToolResults });
+      pendingToolResults = [];
+    }
+  };
+  for (const message of messages) {
+    if (message.role === "system") {
+      continue;
+    }
+    if (message.role === "tool") {
+      pendingToolResults.push({
+        type: "tool_result",
+        tool_use_id: message.toolCallId ?? "",
+        content: message.content,
+      });
+      continue;
+    }
+    flushToolResults();
+    if (message.role === "assistant") {
+      out.push({
+        role: "assistant",
+        content: toAnthropicAssistantContent(message),
+      });
+    } else {
+      out.push({ role: "user", content: message.content });
+    }
+  }
+  flushToolResults();
+  return out;
+}
+
+function toAnthropicTools(tools: ToolDefinition[]): unknown[] {
+  return tools.map((tool) => ({
+    name: tool.name,
+    description: tool.description,
+    input_schema: tool.parameters,
+  }));
+}
+
 function buildBody(
   request: AdapterRequest,
   provider: AdapterProvider,
   stream: boolean
 ): Record<string, unknown> {
   const systemParts: string[] = [];
-  const conversation: Array<{ content: string; role: string }> = [];
   for (const message of request.messages) {
     if (message.role === "system") {
       systemParts.push(message.content);
-    } else {
-      conversation.push({ role: message.role, content: message.content });
     }
   }
   const body: Record<string, unknown> = {
     model: provider.model,
     max_tokens: request.maxTokens ?? DEFAULT_MAX_TOKENS,
-    messages: conversation,
+    messages: toAnthropicConversation(request.messages),
     stream,
   };
   if (systemParts.length > 0) {
@@ -67,6 +140,9 @@ function buildBody(
   }
   if (request.temperature !== undefined) {
     body.temperature = request.temperature;
+  }
+  if (request.tools && request.tools.length > 0) {
+    body.tools = toAnthropicTools(request.tools);
   }
   return body;
 }
@@ -117,6 +193,39 @@ function estimateUsage(request: AdapterRequest, text: string): TokenUsage {
   };
 }
 
+function parseAnthropicBlocks(blocks: unknown[]): {
+  text: string;
+  toolCalls?: ToolCall[];
+} {
+  const textParts: string[] = [];
+  const toolCalls: ToolCall[] = [];
+  for (const block of blocks) {
+    if (!isRecord(block)) {
+      continue;
+    }
+    if (block.type === "text") {
+      const text = readString(block.text);
+      if (text) {
+        textParts.push(text);
+      }
+      continue;
+    }
+    if (block.type === "tool_use") {
+      const name = readString(block.name);
+      if (!name) {
+        continue;
+      }
+      const id = readString(block.id) ?? `toolu_${toolCalls.length}`;
+      const input = isRecord(block.input) ? block.input : {};
+      toolCalls.push({ id, name, arguments: JSON.stringify(input) });
+    }
+  }
+  return {
+    text: textParts.join(""),
+    ...(toolCalls.length > 0 ? { toolCalls } : {}),
+  };
+}
+
 async function generate(
   request: AdapterRequest,
   provider: AdapterProvider
@@ -136,20 +245,12 @@ async function generate(
     throw invalidResponseError(provider.id, "Respons provider tidak dikenal.");
   }
   const blocks = Array.isArray(data.content) ? data.content : [];
-  const textParts: string[] = [];
-  for (const block of blocks) {
-    if (isRecord(block) && block.type === "text") {
-      const text = readString(block.text);
-      if (text) {
-        textParts.push(text);
-      }
-    }
-  }
-  const text = textParts.join("");
+  const { text, toolCalls } = parseAnthropicBlocks(blocks);
   const usage = extractAnthropicUsage(data.usage);
   return {
     text,
     ...(usage ?? estimateUsage(request, text)),
+    ...(toolCalls ? { toolCalls } : {}),
   };
 }
 
@@ -259,6 +360,56 @@ function readDeltaText(parsed: unknown): string | undefined {
   return type === "text_delta" ? readString(text) : undefined;
 }
 
+interface PendingAnthropicTool {
+  id: string;
+  name: string;
+  partialJson: string;
+}
+
+function collectAnthropicToolEvent(
+  parsed: unknown,
+  pendingTools: Map<number, PendingAnthropicTool>
+): void {
+  if (!isRecord(parsed)) {
+    return;
+  }
+  const index = typeof parsed.index === "number" ? parsed.index : 0;
+  if (parsed.type === "content_block_start" && isRecord(parsed.content_block)) {
+    if (parsed.content_block.type === "tool_use") {
+      pendingTools.set(index, {
+        id: readString(parsed.content_block.id) ?? `toolu_${index}`,
+        name: readString(parsed.content_block.name) ?? "",
+        partialJson: "",
+      });
+    }
+    return;
+  }
+  if (
+    parsed.type === "content_block_delta" &&
+    isRecord(parsed.delta) &&
+    parsed.delta.type === "input_json_delta"
+  ) {
+    const entry = pendingTools.get(index);
+    if (entry) {
+      entry.partialJson += readString(parsed.delta.partial_json) ?? "";
+    }
+  }
+}
+
+function finalizeAnthropicTools(
+  pendingTools: Map<number, PendingAnthropicTool>
+): ToolCall[] | undefined {
+  const calls = [...pendingTools.entries()]
+    .sort(([a], [b]) => a - b)
+    .filter(([, tool]) => tool.name.length > 0)
+    .map(([index, tool]) => ({
+      id: tool.id || `toolu_${index}`,
+      name: tool.name,
+      arguments: tool.partialJson.trim() ? tool.partialJson : "{}",
+    }));
+  return calls.length > 0 ? calls : undefined;
+}
+
 async function* generateStream(
   request: AdapterRequest,
   provider: AdapterProvider
@@ -270,6 +421,7 @@ async function* generateStream(
   let text = "";
   let tokensIn: number | undefined;
   let tokensOut: number | undefined;
+  const pendingTools = new Map<number, PendingAnthropicTool>();
 
   for await (const event of readSse(response.body)) {
     const parsed = parseStreamPayload(event.data, provider.id);
@@ -291,15 +443,22 @@ async function* generateStream(
       text += piece;
       yield { type: "delta", text: piece };
     }
+    collectAnthropicToolEvent(parsed, pendingTools);
   }
 
+  const toolCalls = finalizeAnthropicTools(pendingTools);
   if (tokensIn === undefined || tokensOut === undefined) {
-    yield { type: "done", usage: estimateUsage(request, text) };
+    yield {
+      type: "done",
+      usage: estimateUsage(request, text),
+      ...(toolCalls ? { toolCalls } : {}),
+    };
     return;
   }
   yield {
     type: "done",
     usage: { tokensIn, tokensOut, estimated: false },
+    ...(toolCalls ? { toolCalls } : {}),
   };
 }
 

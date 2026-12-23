@@ -1,4 +1,9 @@
 import type {
+  ChatMessageDto,
+  ChatStreamEvent,
+  RoadmapProposalDto,
+} from "../../shared/chat";
+import type {
   CreateGoalResult,
   GoalDto,
   GoalInput,
@@ -181,7 +186,116 @@ export const api = {
       method: "POST",
       body: JSON.stringify(input),
     }),
+
+  getChatMessages: async () =>
+    (await request<{ messages: ChatMessageDto[] }>("/api/chat/messages"))
+      .messages,
+
+  getProposals: async () =>
+    (
+      await request<{ proposals: RoadmapProposalDto[] }>(
+        "/api/roadmap/proposals?status=pending"
+      )
+    ).proposals,
+
+  approveProposal: (id: string) =>
+    request<{ proposal: RoadmapProposalDto; roadmap: RoadmapDto | null }>(
+      `/api/roadmap/proposals/${encodeURIComponent(id)}/approve`,
+      { method: "POST" }
+    ),
+
+  rejectProposal: async (id: string) =>
+    (
+      await request<{ proposal: RoadmapProposalDto }>(
+        `/api/roadmap/proposals/${encodeURIComponent(id)}/reject`,
+        { method: "POST" }
+      )
+    ).proposal,
 };
+
+function parseSseBlock(block: string): ChatStreamEvent | null {
+  for (const line of block.split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith("data: ")) {
+      continue;
+    }
+    try {
+      return JSON.parse(trimmed.slice(6)) as ChatStreamEvent;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+export async function streamChat(
+  message: string,
+  onEvent: (event: ChatStreamEvent) => void
+): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message }),
+    });
+  } catch (error) {
+    throw new ApiError(
+      "network_error",
+      "Tidak dapat terhubung ke server. Periksa koneksi lalu coba lagi.",
+      0,
+      undefined,
+      { cause: error }
+    );
+  }
+  if (!response.ok) {
+    const text = await response.text();
+    let parsed: { error?: { code?: string; message?: string } } | null = null;
+    try {
+      parsed = JSON.parse(text) as {
+        error?: { code?: string; message?: string };
+      };
+    } catch {
+      parsed = null;
+    }
+    throw new ApiError(
+      parsed?.error?.code ?? "http_error",
+      parsed?.error?.message ?? `Permintaan gagal (${response.status}).`,
+      response.status
+    );
+  }
+  if (!response.body) {
+    throw new ApiError("empty_response", "Server tidak mengirim stream.", 500);
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  try {
+    while (true) {
+      // biome-ignore lint/performance/noAwaitInLoops: membaca stream chat berurutan per chunk
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      buffer += decoder.decode(value, { stream: true });
+      let boundary = buffer.indexOf("\n\n");
+      while (boundary !== -1) {
+        const event = parseSseBlock(buffer.slice(0, boundary));
+        buffer = buffer.slice(boundary + 2);
+        if (event) {
+          onEvent(event);
+        }
+        boundary = buffer.indexOf("\n\n");
+      }
+    }
+    const tail = parseSseBlock(buffer);
+    if (tail) {
+      onEvent(tail);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
 
 export function notifyUsageChanged(): void {
   window.dispatchEvent(new Event(USAGE_CHANGED_EVENT));

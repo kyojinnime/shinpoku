@@ -66,8 +66,8 @@ Task detail (acceptance criteria + verifikasi) ada di `tasks/todo.md`.
 
 ### Phase 4 — Chat & proposal
 
-- [ ] Task 17: Backend chat streaming + ringkasan bergulir + 10 pesan terakhir + tools (`search_web`, `fetch_page`, `propose_roadmap_update`)
-- [ ] Task 18: API proposal roadmap (approve/reject) + UI chat timeline gabungan (badge Telegram) + kartu proposal
+- [x] Task 17: Backend chat streaming + ringkasan bergulir + 10 pesan terakhir + tools (`search_web`, `fetch_page`, `propose_roadmap_update`)
+- [x] Task 18: API proposal roadmap (approve/reject) + UI chat timeline gabungan (badge Telegram) + kartu proposal
 
 **Checkpoint E:** chat dengan tool bekerja, proposal bisa di-approve dan roadmap berubah; tanpa Tavily chat jujur tidak punya akses web.
 

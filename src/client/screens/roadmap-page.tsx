@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
+import type { RoadmapProposalDto } from "../../shared/chat";
 import type { ConceptDto, RoadmapDto } from "../../shared/roadmap";
+import { ProposalList } from "../components/proposal-list";
 import { ApiError, api, formatApiError } from "../lib/api";
 import {
   CONCEPT_STATUS_LABELS,
@@ -78,6 +80,7 @@ function ConceptCard({ concept }: { concept: ConceptDto }) {
 
 export function RoadmapPage() {
   const [roadmap, setRoadmap] = useState<RoadmapDto | null>(null);
+  const [proposals, setProposals] = useState<RoadmapProposalDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -87,11 +90,17 @@ export function RoadmapPage() {
     setError(null);
     setNotFound(false);
     try {
-      setRoadmap(await api.getRoadmap());
+      const [nextRoadmap, nextProposals] = await Promise.all([
+        api.getRoadmap(),
+        api.getProposals(),
+      ]);
+      setRoadmap(nextRoadmap);
+      setProposals(nextProposals);
     } catch (caught) {
       if (isNotFound(caught)) {
         setNotFound(true);
         setRoadmap(null);
+        setProposals([]);
       } else {
         setError(formatApiError(caught));
       }
@@ -210,6 +219,15 @@ export function RoadmapPage() {
           {masteredCount}/{roadmap.concepts.length} dipahami
         </span>
       </div>
+
+      {proposals.length > 0 ? (
+        <ProposalList
+          onChanged={async () => {
+            await load();
+          }}
+          proposals={proposals}
+        />
+      ) : null}
 
       <ol className="roadmap-list">
         {roadmap.concepts.map((concept) => (

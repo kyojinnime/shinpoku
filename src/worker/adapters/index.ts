@@ -16,6 +16,8 @@ export type {
   ChatMessage,
   ChatRole,
   TokenUsage,
+  ToolCall,
+  ToolDefinition,
 } from "./types";
 export {
   AdapterError,

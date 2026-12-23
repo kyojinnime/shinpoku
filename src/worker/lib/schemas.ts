@@ -35,6 +35,16 @@ export const selfCheckSchema = z
   })
   .strict();
 
+export const chatInputSchema = z
+  .object({
+    message: z
+      .string()
+      .trim()
+      .min(1, "Pesan tidak boleh kosong")
+      .max(4000, "Pesan terlalu panjang (maks 4000 karakter)"),
+  })
+  .strict();
+
 export const recallAnswerSchema = z
   .object({
     reviewItemId: z.string().min(1).max(80),

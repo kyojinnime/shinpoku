@@ -1,5 +1,5 @@
 import type { ResearchResult } from "../../shared/research";
-import type { GoalInput, GoalLevel } from "../../shared/roadmap";
+import type { GoalInput, GoalLevel, RoadmapDto } from "../../shared/roadmap";
 import type { ChatMessage } from "../adapters/types";
 
 const LEVEL_LABELS: Record<GoalLevel, string> = {
@@ -148,4 +148,48 @@ export function buildTeachBackGradingMessages(
     { role: "system", content: GRADING_SYSTEM_PROMPT },
     { role: "user", content: userPrompt },
   ];
+}
+
+interface ChatPromptContext {
+  roadmap: RoadmapDto | null;
+  summary: string;
+}
+
+function formatRoadmapContext(roadmap: RoadmapDto | null): string {
+  if (!roadmap) {
+    return "Belum ada roadmap aktif. Sarankan pemilik membuat goal & roadmap di halaman onboarding.";
+  }
+  const lines = [
+    `Goal aktif: "${roadmap.goal.title}" — outcome: ${roadmap.goal.outcome}`,
+    `Level: ${roadmap.goal.level} · ${roadmap.goal.minutesPerDay} menit/hari, ${roadmap.goal.daysPerWeek} hari/minggu`,
+    "Daftar konsep (nomor, status, judul):",
+  ];
+  for (const concept of roadmap.concepts) {
+    lines.push(`${concept.position}. [${concept.status}] ${concept.title}`);
+  }
+  const current =
+    roadmap.concepts.find((item) => item.status === "learning") ??
+    roadmap.concepts.find((item) => item.status === "available");
+  if (current) {
+    lines.push(`Konsep sekarang: "${current.title}" — ${current.why}`);
+  }
+  return lines.join("\n");
+}
+
+export function buildChatSystemPrompt(context: ChatPromptContext): string {
+  const summarySection = context.summary.trim()
+    ? `\nRingkasan percakapan sebelumnya (lebih lama dari 10 pesan terakhir):\n${context.summary.trim()}\n`
+    : "";
+  return `Kamu adalah coach belajar Shinpoku: tutor yang teliti tapi suportif, bukan cheerleader yang selalu memuji.
+Fokus topik: coding/tech. Jawab ringkas, praktis, dan jujur; jangan mengarang sumber atau URL.
+
+Konteks belajar pemilik saat ini:
+${formatRoadmapContext(context.roadmap)}
+${summarySection}
+Kamu punya tools:
+- search_web: cari info terbaru di web (Tavily). Jika hasilnya available=false, katakan riset web tidak aktif dan jangan mengklaim materi terbaru.
+- fetch_page: ambil isi satu halaman web publik.
+- propose_roadmap_update: usulkan perubahan roadmap. Usulan akan menunggu persetujuan pemilik di halaman Roadmap — jelaskan itu, jangan bilang sudah diterapkan.
+Gunakan tool hanya bila perlu; jangan mengarang hasil tool. Setelah tool selesai, berikan jawaban akhir yang jelas.
+Jawab dalam bahasa yang sama dengan pengguna (default Bahasa Indonesia).`;
 }

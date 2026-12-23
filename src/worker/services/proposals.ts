@@ -1,0 +1,464 @@
+import type {
+  ChatChannel,
+  ProposalStatus,
+  RoadmapPatch,
+  RoadmapProposalDto,
+} from "../../shared/chat";
+import type { ConceptStatus, RoadmapDto } from "../../shared/roadmap";
+import { allRows, firstRow, newId, nowIso, runQuery } from "../db";
+import type { Env } from "../env";
+import type { ProposalOperation } from "../lib/proposal-schema";
+import { roadmapPatchSchema } from "../lib/proposal-schema";
+import { getActiveRoadmap } from "./roadmap";
+
+export class ProposalError extends Error {
+  readonly code: string;
+  readonly status: 400 | 404 | 409;
+
+  constructor(code: string, message: string, status: 400 | 404 | 409 = 400) {
+    super(message);
+    this.name = "ProposalError";
+    this.code = code;
+    this.status = status;
+  }
+}
+
+interface ProposalRow {
+  channel: ChatChannel;
+  created_at: string;
+  id: string;
+  patch: string;
+  resolved_at: string | null;
+  roadmap_id: string;
+  status: ProposalStatus;
+  summary: string;
+}
+
+interface ConceptRow {
+  id: string;
+  mastery_criteria: string;
+  position: number;
+  status: ConceptStatus;
+  title: string;
+  why: string;
+}
+
+interface WorkConcept {
+  dirty: boolean;
+  existing: boolean;
+  id: string;
+  masteryCriteria: string;
+  newPrereqId: string | null;
+  position: number;
+  status: ConceptStatus;
+  title: string;
+  why: string;
+}
+
+function parsePatch(raw: string): RoadmapPatch | null {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    const checked = roadmapPatchSchema.safeParse(parsed);
+    return checked.success ? checked.data : null;
+  } catch {
+    return null;
+  }
+}
+
+function toProposalDto(row: ProposalRow): RoadmapProposalDto {
+  return {
+    id: row.id,
+    roadmapId: row.roadmap_id,
+    channel: row.channel,
+    summary: row.summary,
+    patch: parsePatch(row.patch) ?? { operations: [] },
+    status: row.status,
+    createdAt: row.created_at,
+    resolvedAt: row.resolved_at,
+  };
+}
+
+function toWorkConcept(row: ConceptRow): WorkConcept {
+  return {
+    id: row.id,
+    existing: true,
+    dirty: false,
+    title: row.title,
+    why: row.why,
+    masteryCriteria: row.mastery_criteria,
+    position: row.position,
+    status: row.status,
+    newPrereqId: null,
+  };
+}
+
+function assertUniqueTitle(
+  list: WorkConcept[],
+  title: string,
+  ignoreId?: string
+): void {
+  const key = title.trim().toLowerCase();
+  const duplicate = list.some(
+    (concept) =>
+      concept.id !== ignoreId && concept.title.trim().toLowerCase() === key
+  );
+  if (duplicate) {
+    throw new ProposalError(
+      "duplicate_title",
+      `Judul konsep sudah ada: "${title}".`,
+      400
+    );
+  }
+}
+
+function applyUpdateOp(list: WorkConcept[], op: ProposalOperation): void {
+  if (op.op !== "update_concept") {
+    return;
+  }
+  const target = list.find((concept) => concept.id === op.concept_id);
+  if (!target) {
+    throw new ProposalError(
+      "concept_not_found",
+      `Konsep ${op.concept_id} tidak ada di roadmap.`,
+      400
+    );
+  }
+  if (
+    op.title === undefined &&
+    op.why === undefined &&
+    op.mastery_criteria === undefined
+  ) {
+    throw new ProposalError(
+      "empty_update",
+      "update_concept butuh minimal satu field (title/why/mastery_criteria).",
+      400
+    );
+  }
+  if (op.title !== undefined) {
+    assertUniqueTitle(list, op.title, op.concept_id);
+    target.title = op.title;
+  }
+  if (op.why !== undefined) {
+    target.why = op.why;
+  }
+  if (op.mastery_criteria !== undefined) {
+    target.masteryCriteria = JSON.stringify(op.mastery_criteria);
+  }
+  target.dirty = true;
+}
+
+function applyAddOp(list: WorkConcept[], op: ProposalOperation): void {
+  if (op.op !== "add_concept") {
+    return;
+  }
+  assertUniqueTitle(list, op.title);
+  let insertIndex = list.length;
+  if (op.after_concept_id) {
+    const index = list.findIndex(
+      (concept) => concept.id === op.after_concept_id
+    );
+    if (index === -1) {
+      throw new ProposalError(
+        "concept_not_found",
+        `after_concept_id ${op.after_concept_id} tidak ada di roadmap.`,
+        400
+      );
+    }
+    insertIndex = index + 1;
+  }
+  const previous = insertIndex > 0 ? list[insertIndex - 1] : null;
+  const newPrereqId = previous?.id ?? null;
+  const status: ConceptStatus =
+    previous && previous.status !== "mastered" ? "locked" : "available";
+  list.splice(insertIndex, 0, {
+    id: newId(),
+    existing: false,
+    dirty: true,
+    title: op.title,
+    why: op.why,
+    masteryCriteria: JSON.stringify(op.mastery_criteria),
+    position: insertIndex + 1,
+    status,
+    newPrereqId,
+  });
+}
+
+function applyRemoveOp(
+  list: WorkConcept[],
+  removedIds: string[],
+  op: ProposalOperation
+): void {
+  if (op.op !== "remove_concept") {
+    return;
+  }
+  const index = list.findIndex((concept) => concept.id === op.concept_id);
+  if (index === -1) {
+    throw new ProposalError(
+      "concept_not_found",
+      `Konsep ${op.concept_id} tidak ada di roadmap.`,
+      400
+    );
+  }
+  list.splice(index, 1);
+  removedIds.push(op.concept_id);
+}
+
+function createStatements(
+  db: D1Database,
+  roadmapId: string,
+  list: WorkConcept[],
+  removedIds: string[],
+  proposalId: string,
+  now: string
+): D1PreparedStatement[] {
+  const statements: D1PreparedStatement[] = [];
+  for (const concept of list) {
+    if (concept.existing) {
+      if (concept.dirty) {
+        statements.push(
+          db
+            .prepare(
+              "UPDATE concepts SET title = ?, why = ?, mastery_criteria = ?, position = ? WHERE id = ?"
+            )
+            .bind(
+              concept.title,
+              concept.why,
+              concept.masteryCriteria,
+              concept.position,
+              concept.id
+            )
+        );
+      }
+      continue;
+    }
+    statements.push(
+      db
+        .prepare(
+          "INSERT INTO concepts (id, roadmap_id, title, why, mastery_criteria, position, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+        )
+        .bind(
+          concept.id,
+          roadmapId,
+          concept.title,
+          concept.why,
+          concept.masteryCriteria,
+          concept.position,
+          concept.status,
+          now
+        )
+    );
+    if (concept.newPrereqId) {
+      statements.push(
+        db
+          .prepare(
+            "INSERT INTO concept_prerequisites (concept_id, prerequisite_id) VALUES (?, ?)"
+          )
+          .bind(concept.id, concept.newPrereqId)
+      );
+    }
+  }
+  for (const removedId of removedIds) {
+    statements.push(
+      db
+        .prepare(
+          "DELETE FROM concept_prerequisites WHERE concept_id = ? OR prerequisite_id = ?"
+        )
+        .bind(removedId, removedId),
+      db
+        .prepare("DELETE FROM concept_sources WHERE concept_id = ?")
+        .bind(removedId),
+      db
+        .prepare("DELETE FROM review_items WHERE concept_id = ?")
+        .bind(removedId),
+      db
+        .prepare("UPDATE sessions SET concept_id = NULL WHERE concept_id = ?")
+        .bind(removedId),
+      db.prepare("DELETE FROM concepts WHERE id = ?").bind(removedId)
+    );
+  }
+  statements.push(
+    db
+      .prepare("UPDATE roadmaps SET version = version + 1 WHERE id = ?")
+      .bind(roadmapId),
+    db
+      .prepare(
+        "UPDATE roadmap_proposals SET status = 'approved', resolved_at = ? WHERE id = ?"
+      )
+      .bind(now, proposalId)
+  );
+  return statements;
+}
+
+async function applyPatch(
+  db: D1Database,
+  roadmapId: string,
+  patch: RoadmapPatch,
+  proposalId: string,
+  now: string
+): Promise<void> {
+  const conceptRows = await allRows<ConceptRow>(
+    db,
+    "SELECT * FROM concepts WHERE roadmap_id = ? ORDER BY position ASC",
+    roadmapId
+  );
+  const list = conceptRows.map(toWorkConcept);
+  const removedIds: string[] = [];
+  for (const op of patch.operations) {
+    if (op.op === "update_concept") {
+      applyUpdateOp(list, op);
+    } else if (op.op === "add_concept") {
+      applyAddOp(list, op);
+    } else {
+      applyRemoveOp(list, removedIds, op);
+    }
+  }
+  if (list.length === 0) {
+    throw new ProposalError(
+      "empty_roadmap",
+      "Roadmap harus punya minimal satu konsep.",
+      400
+    );
+  }
+  for (const [index, concept] of list.entries()) {
+    if (concept.position !== index + 1) {
+      concept.position = index + 1;
+      if (concept.existing) {
+        concept.dirty = true;
+      }
+    }
+  }
+  const statements = createStatements(
+    db,
+    roadmapId,
+    list,
+    removedIds,
+    proposalId,
+    now
+  );
+  await db.batch(statements);
+  await runQuery(
+    db,
+    "UPDATE concepts SET status = 'available' WHERE roadmap_id = ? AND status = 'locked' AND NOT EXISTS (SELECT 1 FROM concept_prerequisites cp JOIN concepts p ON p.id = cp.prerequisite_id WHERE cp.concept_id = concepts.id AND p.status <> 'mastered')",
+    roadmapId
+  );
+}
+
+export async function createProposal(
+  db: D1Database,
+  input: {
+    channel: ChatChannel;
+    patch: RoadmapPatch;
+    roadmapId: string;
+    summary: string;
+  }
+): Promise<RoadmapProposalDto> {
+  const id = newId();
+  const now = nowIso();
+  await runQuery(
+    db,
+    "INSERT INTO roadmap_proposals (id, roadmap_id, channel, patch, summary, status, created_at) VALUES (?, ?, ?, ?, ?, 'pending', ?)",
+    id,
+    input.roadmapId,
+    input.channel,
+    JSON.stringify(input.patch),
+    input.summary,
+    now
+  );
+  return {
+    id,
+    roadmapId: input.roadmapId,
+    channel: input.channel,
+    patch: input.patch,
+    summary: input.summary,
+    status: "pending",
+    createdAt: now,
+    resolvedAt: null,
+  };
+}
+
+export async function listProposals(
+  db: D1Database,
+  status: ProposalStatus | "all" = "pending"
+): Promise<RoadmapProposalDto[]> {
+  const rows =
+    status === "all"
+      ? await allRows<ProposalRow>(
+          db,
+          "SELECT * FROM roadmap_proposals ORDER BY created_at DESC, rowid DESC"
+        )
+      : await allRows<ProposalRow>(
+          db,
+          "SELECT * FROM roadmap_proposals WHERE status = ? ORDER BY created_at DESC, rowid DESC",
+          status
+        );
+  return rows.map(toProposalDto);
+}
+
+async function requirePendingProposal(
+  db: D1Database,
+  id: string
+): Promise<ProposalRow> {
+  const row = await firstRow<ProposalRow>(
+    db,
+    "SELECT * FROM roadmap_proposals WHERE id = ?",
+    id
+  );
+  if (!row) {
+    throw new ProposalError(
+      "proposal_not_found",
+      "Proposal tidak ditemukan.",
+      404
+    );
+  }
+  if (row.status !== "pending") {
+    throw new ProposalError(
+      "already_resolved",
+      "Proposal ini sudah diputuskan.",
+      409
+    );
+  }
+  return row;
+}
+
+export async function approveProposal(
+  env: Pick<Env, "DB">,
+  id: string
+): Promise<{ proposal: RoadmapProposalDto; roadmap: RoadmapDto | null }> {
+  const row = await requirePendingProposal(env.DB, id);
+  const patch = parsePatch(row.patch);
+  if (!patch) {
+    throw new ProposalError(
+      "invalid_patch",
+      "Patch proposal tidak valid.",
+      400
+    );
+  }
+  await applyPatch(env.DB, row.roadmap_id, patch, row.id, nowIso());
+  const updated = await firstRow<ProposalRow>(
+    env.DB,
+    "SELECT * FROM roadmap_proposals WHERE id = ?",
+    id
+  );
+  return {
+    proposal: toProposalDto(updated ?? row),
+    roadmap: await getActiveRoadmap(env.DB),
+  };
+}
+
+export async function rejectProposal(
+  db: D1Database,
+  id: string
+): Promise<RoadmapProposalDto> {
+  const row = await requirePendingProposal(db, id);
+  await runQuery(
+    db,
+    "UPDATE roadmap_proposals SET status = 'rejected', resolved_at = ? WHERE id = ?",
+    nowIso(),
+    id
+  );
+  return {
+    ...toProposalDto(row),
+    status: "rejected",
+    resolvedAt: nowIso(),
+  };
+}

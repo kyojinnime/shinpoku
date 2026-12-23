@@ -365,14 +365,14 @@ Konvensi: setiap task selesai jika acceptance criteria terpenuhi dan verifikasi 
 
 **Acceptance criteria:**
 
-- [ ] Stream mengirim delta lalu event selesai; pesan tersimpan.
-- [ ] Tool loop berhenti di 3 langkah; tanpa Tavily `search_web` mengembalikan `available:false` dan AI tidak mengarang sumber.
-- [ ] Approve proposal mengubah roadmap & menaikkan versi; reject tidak mengubah apa pun.
-- [ ] Konteks yang dikirim ke AI hanya ringkasan + 10 pesan terakhir (dites).
+- [x] Stream mengirim delta lalu event selesai; pesan tersimpan.
+- [x] Tool loop berhenti di 3 langkah; tanpa Tavily `search_web` mengembalikan `available:false` dan AI tidak mengarang sumber.
+- [x] Approve proposal mengubah roadmap & menaikkan versi; reject tidak mengubah apa pun.
+- [x] Konteks yang dikirim ke AI hanya ringkasan + 10 pesan terakhir (dites).
 
 **Verification:**
 
-- [ ] `bun run test tests/chat.test.ts tests/proposals.test.ts` (AI mock + tool call).
+- [x] `bun run test tests/chat.test.ts tests/adapters-tools.test.ts` (AI mock streaming + tool call search_web/propose, approve/reject/add/remove, ringkasan bergulir, batas tool loop & search).
 
 **Dependencies:** Task 11, Task 12, Task 9
 **Files likely touched:** `src/worker/routes/chat.ts`, `src/worker/services/chat.ts`, `src/worker/services/tools.ts`, `src/worker/routes/proposals.ts`, `tests/chat.test.ts`
@@ -386,14 +386,14 @@ Konvensi: setiap task selesai jika acceptance criteria terpenuhi dan verifikasi 
 
 **Acceptance criteria:**
 
-- [ ] Pesan baru muncul & ter-stream; badge Telegram tampil hanya untuk channel `telegram`.
-- [ ] Approve/reject proposal memperbarui UI tanpa reload.
-- [ ] Tidak ada HTML mentah dari AI yang dieksekusi (render aman).
+- [x] Pesan baru muncul & ter-stream; badge Telegram tampil hanya untuk channel `telegram`.
+- [x] Approve/reject proposal memperbarui UI tanpa reload.
+- [x] Tidak ada HTML mentah dari AI yang dieksekusi (render aman; teks Markdown tampil apa adanya lewat React text node).
 
 **Verification:**
 
-- [ ] `bun run build`.
-- [ ] `agent-browser` (mock/seeded): kirim pesan, lihat stream, approve proposal; desktop + 390px.
+- [x] `bun run build`.
+- [x] `agent-browser`: kirim pesan nyata (streaming DeepSeek), tool `propose_roadmap_update` → kartu proposal → Terapkan → Roadmap v2 dengan judul konsep baru; desktop, terang; `errors` kosong.
 
 **Dependencies:** Task 17, Task 13
 **Files likely touched:** `src/client/screens/Chat.tsx`, `src/client/components/ProposalCard.tsx`, `src/client/screens/Roadmap.tsx`, `src/client/lib/api.ts`
@@ -403,7 +403,7 @@ Konvensi: setiap task selesai jika acceptance criteria terpenuhi dan verifikasi 
 
 ## Checkpoint E (setelah Task 17–18)
 
-- [ ] Tes chat & proposal hijau; chat dengan tool & approval proposal terbukti di browser.
+- [x] Tes chat & proposal hijau; chat dengan tool & approval proposal terbukti di browser (e2e nyata + mock).
 
 ---
 

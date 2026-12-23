@@ -13,7 +13,10 @@ import type {
   AdapterResult,
   AdapterStreamEvent,
   AIAdapter,
+  ChatMessage,
   TokenUsage,
+  ToolCall,
+  ToolDefinition,
 } from "./types";
 import {
   AdapterError,
@@ -41,6 +44,41 @@ function extractOpenAIUsage(usage: unknown): TokenUsage | null {
   };
 }
 
+function toOpenAIMessages(messages: ChatMessage[]): unknown[] {
+  return messages.map((message) => {
+    if (message.role === "tool") {
+      return {
+        role: "tool",
+        tool_call_id: message.toolCallId ?? "",
+        content: message.content,
+      };
+    }
+    if (message.role === "assistant" && message.toolCalls?.length) {
+      return {
+        role: "assistant",
+        content: message.content || "",
+        tool_calls: message.toolCalls.map((call) => ({
+          id: call.id,
+          type: "function",
+          function: { name: call.name, arguments: call.arguments },
+        })),
+      };
+    }
+    return { role: message.role, content: message.content };
+  });
+}
+
+function toOpenAITools(tools: ToolDefinition[]): unknown[] {
+  return tools.map((tool) => ({
+    type: "function",
+    function: {
+      name: tool.name,
+      description: tool.description,
+      parameters: tool.parameters,
+    },
+  }));
+}
+
 function buildBody(
   request: AdapterRequest,
   provider: AdapterProvider,
@@ -48,7 +86,7 @@ function buildBody(
 ): Record<string, unknown> {
   const body: Record<string, unknown> = {
     model: provider.model,
-    messages: request.messages,
+    messages: toOpenAIMessages(request.messages),
     stream,
   };
   if (stream) {
@@ -59,6 +97,9 @@ function buildBody(
   }
   if (request.temperature !== undefined) {
     body.temperature = request.temperature;
+  }
+  if (request.tools && request.tools.length > 0) {
+    body.tools = toOpenAITools(request.tools);
   }
   return body;
 }
@@ -105,6 +146,33 @@ function estimateUsage(request: AdapterRequest, text: string): TokenUsage {
   };
 }
 
+function parseOpenAIToolCalls(message: unknown): ToolCall[] | undefined {
+  if (!(isRecord(message) && Array.isArray(message.tool_calls))) {
+    return undefined;
+  }
+  const calls: ToolCall[] = [];
+  for (const raw of message.tool_calls) {
+    if (!(isRecord(raw) && isRecord(raw.function))) {
+      continue;
+    }
+    const name = readString(raw.function.name);
+    if (!name) {
+      continue;
+    }
+    const rawArguments = raw.function.arguments;
+    const args =
+      typeof rawArguments === "string"
+        ? rawArguments
+        : JSON.stringify(rawArguments ?? {});
+    calls.push({
+      id: readString(raw.id) ?? `call_${calls.length}`,
+      name,
+      arguments: args,
+    });
+  }
+  return calls.length > 0 ? calls : undefined;
+}
+
 async function generate(
   request: AdapterRequest,
   provider: AdapterProvider
@@ -127,20 +195,32 @@ async function generate(
   const [firstChoice] = choices;
   const message = isRecord(firstChoice) ? firstChoice.message : undefined;
   const text = isRecord(message) ? (readString(message.content) ?? "") : "";
+  const toolCalls = parseOpenAIToolCalls(message);
   const usage = extractOpenAIUsage(data.usage);
   return {
     text,
     ...(usage ?? estimateUsage(request, text)),
+    ...(toolCalls ? { toolCalls } : {}),
   };
 }
 
-function parseStreamData(raw: string, providerId: string): unknown {
+interface PendingToolCall {
+  args: string;
+  id: string;
+  name: string;
+}
+
+function parseStreamData(
+  raw: string,
+  providerId: string
+): Record<string, unknown> | null {
   const data = raw.trim();
   if (!data || data === "[DONE]") {
     return null;
   }
   try {
-    return JSON.parse(data);
+    const parsed: unknown = JSON.parse(data);
+    return isRecord(parsed) ? parsed : null;
   } catch (error) {
     throw invalidResponseError(
       providerId,
@@ -165,16 +245,47 @@ function streamErrorFromChunk(
   });
 }
 
-function readDeltaText(parsed: Record<string, unknown>): string | undefined {
-  const { choices } = parsed;
-  if (!Array.isArray(choices)) {
-    return undefined;
+function collectToolDeltas(
+  pendingCalls: Map<number, PendingToolCall>,
+  delta: Record<string, unknown>
+): void {
+  if (!Array.isArray(delta.tool_calls)) {
+    return;
   }
-  const [choice] = choices;
-  if (!(isRecord(choice) && isRecord(choice.delta))) {
-    return undefined;
+  for (const raw of delta.tool_calls) {
+    if (!isRecord(raw)) {
+      continue;
+    }
+    const index = typeof raw.index === "number" ? raw.index : pendingCalls.size;
+    const current = pendingCalls.get(index) ?? { id: "", name: "", args: "" };
+    if (typeof raw.id === "string") {
+      current.id = raw.id;
+    }
+    if (isRecord(raw.function)) {
+      const { name, arguments: rawArgs } = raw.function;
+      if (typeof name === "string") {
+        current.name += name;
+      }
+      if (typeof rawArgs === "string") {
+        current.args += rawArgs;
+      }
+    }
+    pendingCalls.set(index, current);
   }
-  return readString(choice.delta.content);
+}
+
+function finalizeToolCalls(
+  pendingCalls: Map<number, PendingToolCall>
+): ToolCall[] | undefined {
+  const calls = [...pendingCalls.entries()]
+    .sort(([a], [b]) => a - b)
+    .filter(([, call]) => call.name.length > 0)
+    .map(([index, call]) => ({
+      id: call.id || `call_${index}`,
+      name: call.name,
+      arguments: call.args || "{}",
+    }));
+  return calls.length > 0 ? calls : undefined;
 }
 
 async function* generateStream(
@@ -187,9 +298,11 @@ async function* generateStream(
   }
   let text = "";
   let usage: TokenUsage | null = null;
+  const pendingCalls = new Map<number, PendingToolCall>();
+
   for await (const event of readSse(response.body)) {
     const parsed = parseStreamData(event.data, provider.id);
-    if (!isRecord(parsed)) {
+    if (!parsed) {
       continue;
     }
     if (parsed.error) {
@@ -199,13 +312,26 @@ async function* generateStream(
     if (chunkUsage) {
       usage = chunkUsage;
     }
-    const piece = readDeltaText(parsed);
+    const choices = Array.isArray(parsed.choices) ? parsed.choices : [];
+    const [choice] = choices;
+    const delta = isRecord(choice) ? choice.delta : undefined;
+    if (!isRecord(delta)) {
+      continue;
+    }
+    const piece = readString(delta.content);
     if (piece) {
       text += piece;
       yield { type: "delta", text: piece };
     }
+    collectToolDeltas(pendingCalls, delta);
   }
-  yield { type: "done", usage: usage ?? estimateUsage(request, text) };
+
+  const toolCalls = finalizeToolCalls(pendingCalls);
+  yield {
+    type: "done",
+    usage: usage ?? estimateUsage(request, text),
+    ...(toolCalls ? { toolCalls } : {}),
+  };
 }
 
 export const openaiAdapter: AIAdapter = { generate, generateStream };

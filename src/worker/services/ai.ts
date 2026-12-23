@@ -6,6 +6,8 @@ import type {
   AIAdapter,
   ChatMessage,
   TokenUsage,
+  ToolCall,
+  ToolDefinition,
 } from "../adapters";
 import { AdapterError, adapterForProtocol } from "../adapters";
 import { allRows, firstRow, newId, nowIso, runQuery } from "../db";
@@ -40,6 +42,7 @@ export interface GenerateOptions {
   messages: ChatMessage[];
   purpose: UsagePurpose;
   temperature?: number;
+  tools?: ToolDefinition[];
 }
 
 export interface AIAttempt {
@@ -201,7 +204,8 @@ async function finalizeUsage(
   provider: UsableProvider,
   options: GenerateOptions,
   usage: TokenUsage,
-  text: string
+  text: string,
+  toolCalls?: ToolCall[]
 ): Promise<AICallResult> {
   const recorded = await recordUsage(env.DB, {
     purpose: options.purpose,
@@ -225,6 +229,7 @@ async function finalizeUsage(
     costMicros: recorded.costMicros,
     budget,
     warning: budget.level === "warning" ? budgetWarning(budget) : null,
+    ...(toolCalls ? { toolCalls } : {}),
   };
 }
 
@@ -239,6 +244,7 @@ export async function generateAI(
     sessionId,
     maxTokens: options.maxTokens,
     temperature: options.temperature,
+    tools: options.tools,
   };
 
   for (const provider of providers) {
@@ -246,7 +252,14 @@ export async function generateAI(
     try {
       // biome-ignore lint/performance/noAwaitInLoops: fallback provider harus dicoba berurutan
       const result = await adapter.generate(request, provider.config);
-      return await finalizeUsage(env, provider, options, result, result.text);
+      return await finalizeUsage(
+        env,
+        provider,
+        options,
+        result,
+        result.text,
+        result.toolCalls
+      );
     } catch (error) {
       if (error instanceof AdapterError) {
         attempts.push(toAttempt(provider, error));
@@ -270,6 +283,7 @@ export async function* streamAI(
     sessionId,
     maxTokens: options.maxTokens,
     temperature: options.temperature,
+    tools: options.tools,
   };
 
   for (const provider of providers) {
@@ -292,7 +306,8 @@ export async function* streamAI(
             provider,
             options,
             event.usage,
-            collected
+            collected,
+            event.toolCalls
           );
           yield { type: "done", result };
           return;

@@ -7,9 +7,9 @@ Aplikasi belajar harian personal (PWA) yang mengubah goal belajar menjadi roadma
 - AI: OpenCode Go (OpenAI-compatible) dengan fallback otomatis; adapter Anthropic Messages tersedia.
 - Tidak ada code runner, bot Telegram bawaan app, cron Worker, APK, atau pembayaran di v0.1.
 
-Status: **Phase 0–3 selesai** (scaffold/CI/shell, D1 + enkripsi, Settings/provider, adapter AI + fallback + budget/usage, tes koneksi OpenCode Go, riset Tavily opsional, generate roadmap + UI onboarding/Roadmap, review scheduler + sesi harian + penilaian AI + self-check + UI Today/session flow). Berikutnya: chat in-app + tools + proposal roadmap (Task 17–18), integrasi OpenClaw (Task 19–20), polish/rilis (Task 21–24).
+Status: **Phase 0–4 selesai** (scaffold/CI/shell, D1 + enkripsi, Settings/provider, adapter AI + fallback + budget/usage, tes koneksi OpenCode Go, riset Tavily opsional, generate roadmap + UI onboarding/Roadmap, review scheduler + sesi harian + penilaian AI + self-check + UI Today/session flow, chat streaming + tools + proposal roadmap + UI chat). Berikutnya: integrasi OpenClaw (Task 19–20), polish/rilis (Task 21–24).
 
-Catatan D1 lokal setelah verifikasi: goal contoh 6 konsep dengan konsep #1 `learning` (teach-back terakhir skor 2/4); sesi 23 Des 2026 sudah selesai; belum ada review item karena belum lulus teach-back.
+Catatan D1 lokal setelah verifikasi: goal contoh 6 konsep (roadmap **v2**, konsep #1 `learning`), sesi 23 Des selesai, riwayat chat app tersimpan, belum ada proposal pending (sudah diterapkan).
 
 ## Prasyarat
 

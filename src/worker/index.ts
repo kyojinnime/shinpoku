@@ -1,6 +1,8 @@
 import { Hono } from "hono";
 import type { Env } from "./env";
+import { chatRoutes } from "./routes/chat";
 import { goalsRoutes, roadmapRoutes } from "./routes/goals";
+import { proposalsRoutes } from "./routes/proposals";
 import { providersRoutes, settingsRoutes } from "./routes/settings";
 import { todayRoutes } from "./routes/today";
 import { usageRoutes } from "./routes/usage";
@@ -14,7 +16,9 @@ app.route("/api/settings", settingsRoutes);
 app.route("/api/providers", providersRoutes);
 app.route("/api/usage", usageRoutes);
 app.route("/api/goals", goalsRoutes);
+app.route("/api/roadmap/proposals", proposalsRoutes);
 app.route("/api/roadmap", roadmapRoutes);
 app.route("/api/today", todayRoutes);
+app.route("/api/chat", chatRoutes);
 
 export default app;
