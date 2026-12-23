@@ -1,6 +1,12 @@
+/* biome-ignore-all lint/style/noNamespace: augmentasi namespace Cloudflare untuk tipe env test */
 /// <reference types="@cloudflare/vitest-plugin/types" />
-import type { Env } from "../src/worker";
+import type { D1Migration } from "@cloudflare/vitest-plugin";
+import type { Env as ShinpokuEnv } from "../src/worker";
 
-declare module "cloudflare:test" {
-  interface ProvidedEnv extends Env {}
+declare global {
+  namespace Cloudflare {
+    interface Env extends ShinpokuEnv {
+      TEST_MIGRATIONS: D1Migration[];
+    }
+  }
 }

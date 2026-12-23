@@ -38,9 +38,9 @@ Task detail (acceptance criteria + verifikasi) ada di `tasks/todo.md`.
 
 ### Phase 1 — Data, Settings, AI, Budget
 
-- [ ] Task 4: Migrasi D1 awal (semua tabel + index) + helper DB + tes migrasi
-- [ ] Task 5: Modul kripto AES-GCM + timing-safe compare + tes
-- [ ] Task 6: API & UI Settings (provider CRUD, key terenkripsi tersamar, preset, harga, budget, timezone)
+- [x] Task 4: Migrasi D1 awal (semua tabel + index) + helper DB + tes migrasi
+- [x] Task 5: Modul kripto AES-GCM + timing-safe compare + tes
+- [x] Task 6: API & UI Settings (provider CRUD, key terenkripsi tersamar, preset, harga, budget, timezone)
 - [ ] Task 7: Adapter OpenAI-compatible (stream & non-stream, usage, error) + tes
 - [ ] Task 8: Adapter Anthropic Messages (stream & non-stream, usage, error) + tes
 - [ ] Task 9: Router AI + fallback otomatis + budget guard + pencatatan usage + endpoint/UI usage

@@ -7,7 +7,7 @@ Aplikasi belajar harian personal (PWA) yang mengubah goal belajar menjadi roadma
 - AI: OpenCode Go (OpenAI-compatible) dengan fallback otomatis; adapter Anthropic Messages tersedia.
 - Tidak ada code runner, bot Telegram bawaan app, cron Worker, APK, atau pembayaran di v0.1.
 
-Status: **fase 0 selesai** (scaffold, CI, design tokens + shell PWA). Fitur dibangun bertahap sesuai `tasks/plan.md` + `tasks/todo.md`.
+Status: **Phase 0 + Task 4–6 selesai** (scaffold, CI, shell PWA dua tema, migrasi D1, enkripsi secret, API/UI Settings + provider AI). Fitur berikutnya: adapter AI (Task 7–10) sesuai `tasks/plan.md` + `tasks/todo.md`.
 
 ## Prasyarat
 
@@ -25,6 +25,8 @@ cp .dev.vars.example .dev.vars   # isi nilai lokal; jangan di-commit
 bun run dev                      # cf dev (Vite + Worker lokal)
 ```
 
+D1 lokal (state Miniflare di `.cloudflare/state`): jalankan `bun run dev` sekali agar state terbentuk, hentikan, lalu `bun run db:migrate:local`, kemudian `bun run dev` lagi. (`cf d1 migrations apply --local` butuh database ID, sedangkan binding lokal memakai nama.)
+
 Perintah lain:
 
 ```bash
@@ -33,6 +35,7 @@ bun run test        # Vitest (Cloudflare Workers pool)
 bun run lint        # Ultracite + Biome check
 bun run format      # Ultracite + Biome fix
 bun run typecheck   # TypeScript untuk app, worker, dan config
+bun run db:migrate:local  # terapkan migrasi SQL ke D1 lokal (dev)
 bun run deploy      # typecheck + cf deploy (minta konfirmasi sebelum ke akun)
 bun run setup       # diisi di Task 23
 ```

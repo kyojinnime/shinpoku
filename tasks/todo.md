@@ -78,12 +78,12 @@ Konvensi: setiap task selesai jika acceptance criteria terpenuhi dan verifikasi 
 
 **Acceptance criteria:**
 
-- [ ] Migrasi bersih diterapkan pada D1 lokal/test; tabel & index sesuai brief + `ai_providers`.
-- [ ] Helper DB terpakai di test contoh.
+- [x] Migrasi bersih diterapkan pada D1 lokal/test; tabel & index sesuai brief + `ai_providers`.
+- [x] Helper DB terpakai di test contoh.
 
 **Verification:**
 
-- [ ] `bun run test` (test migrasi + insert/select dasar via vitest-pool-workers).
+- [x] `bun run test` (test migrasi + insert/select dasar via vitest-pool-workers).
 
 **Dependencies:** Task 1
 **Files likely touched:** `migrations/0001_init.sql`, `src/worker/db.ts`, `tests/db.test.ts`, `cloudflare.config.ts`
@@ -97,13 +97,13 @@ Konvensi: setiap task selesai jika acceptance criteria terpenuhi dan verifikasi 
 
 **Acceptance criteria:**
 
-- [ ] Enkripsi → dekripsi mengembalikan teks asli; IV unik per panggilan.
-- [ ] Secret salah / format rusak menolak dengan error, bukan data salah.
-- [ ] `timingSafeEqual` benar untuk panjang beda/sama.
+- [x] Enkripsi → dekripsi mengembalikan teks asli; IV unik per panggilan.
+- [x] Secret salah / format rusak menolak dengan error, bukan data salah.
+- [x] `timingSafeEqual` benar untuk panjang beda/sama.
 
 **Verification:**
 
-- [ ] `bun run test tests/crypto.test.ts`.
+- [x] `bun run test tests/crypto.test.ts`.
 
 **Dependencies:** Task 1
 **Files likely touched:** `src/worker/lib/crypto.ts`, `tests/crypto.test.ts`
@@ -117,14 +117,14 @@ Konvensi: setiap task selesai jika acceptance criteria terpenuhi dan verifikasi 
 
 **Acceptance criteria:**
 
-- [ ] Response API tidak pernah memuat plaintext API key/Tavily key.
-- [ ] Validasi input (base URL http/https, angka non-negatif, protocol enum) menolak input buruk dengan 400.
-- [ ] UI bisa simpan provider + budget dan menampilkannya kembali setelah reload.
+- [x] Response API tidak pernah memuat plaintext API key/Tavily key.
+- [x] Validasi input (base URL http/https, angka non-negatif, protocol enum) menolak input buruk dengan 400.
+- [x] UI bisa simpan provider + budget dan menampilkannya kembali setelah reload.
 
 **Verification:**
 
-- [ ] `bun run test tests/settings.test.ts`.
-- [ ] `agent-browser`: isi settings, reload, nilai tampil; cek network response tanpa key.
+- [x] `bun run test tests/settings.test.ts`.
+- [x] `agent-browser`: isi settings, reload, nilai tampil; cek network response tanpa key. (Tes koneksi provider menyusul Task 10.)
 
 **Dependencies:** Task 4, Task 5, Task 3
 **Files likely touched:** `src/worker/routes/settings.ts`, `src/worker/services/settings.ts`, `src/client/screens/Settings.tsx`, `src/client/lib/api.ts`, `tests/settings.test.ts`

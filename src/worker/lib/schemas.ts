@@ -1,0 +1,48 @@
+import { z } from "zod";
+
+const httpUrl = z
+  .string()
+  .trim()
+  .min(1, "Base URL wajib diisi")
+  .max(500, "Base URL terlalu panjang")
+  .refine((value) => {
+    try {
+      const url = new URL(value);
+      return url.protocol === "http:" || url.protocol === "https:";
+    } catch {
+      return false;
+    }
+  }, "Base URL harus URL http(s) yang valid");
+
+export const providerInputSchema = z
+  .object({
+    name: z.string().trim().min(1, "Nama wajib diisi").max(80),
+    protocol: z.enum(["openai", "anthropic"]),
+    baseUrl: httpUrl,
+    model: z.string().trim().min(1, "Model wajib diisi").max(160),
+    apiKey: z.string().trim().max(4096).optional(),
+    priceIn: z.number().finite().min(0).max(100_000).optional(),
+    priceOut: z.number().finite().min(0).max(100_000).optional(),
+    enabled: z.boolean().optional(),
+    priority: z.number().int().min(-1000).max(1000).optional(),
+  })
+  .strict();
+
+export const settingsUpdateSchema = z
+  .object({
+    activeProviderId: z.string().min(1).nullable().optional(),
+    budgetCapUsd: z.number().finite().min(0).max(100_000).optional(),
+    timezone: z.string().trim().min(1).max(80).optional(),
+    tavilyKey: z.string().trim().max(4096).optional(),
+  })
+  .strict();
+
+export function isValidTimezone(timezone: string): boolean {
+  try {
+    return (
+      new Intl.DateTimeFormat("en-US", { timeZone: timezone }).format(0) !== ""
+    );
+  } catch {
+    return false;
+  }
+}

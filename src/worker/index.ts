@@ -1,16 +1,13 @@
 import { Hono } from "hono";
+import type { Env } from "./env";
+import { providersRoutes, settingsRoutes } from "./routes/settings";
 
-export interface Env {
-  APP_SECRET: string;
-  APP_URL: string;
-  ASSETS: Fetcher;
-  DB: D1Database;
-  ENVIRONMENT: string;
-  INTEGRATION_TOKEN: string;
-}
+export type { Env } from "./env";
 
 const app = new Hono<{ Bindings: Env }>();
 
 app.get("/api/health", (c) => c.json({ ok: true, name: "shinpoku" }));
+app.route("/api/settings", settingsRoutes);
+app.route("/api/providers", providersRoutes);
 
 export default app;

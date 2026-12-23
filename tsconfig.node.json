@@ -17,5 +17,6 @@
     "vite.config.ts",
     "vitest.config.ts",
     "scripts"
-  ]
+  ],
+  "exclude": ["scripts/migrate-local.ts"]
 }

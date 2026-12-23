@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "build": "bun run typecheck && cf build",
+    "db:migrate:local": "bun scripts/migrate-local.ts",
     "deploy": "bun run typecheck && cf deploy",
     "dev": "cf dev",
     "format": "ultracite fix",
@@ -20,7 +21,8 @@
     "hono": "^5.0.5",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-router": "^8.5.5"
+    "react-router": "^8.5.5",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.12",
