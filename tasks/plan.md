@@ -1,0 +1,107 @@
+# Implementation Plan: Shinpoku v0.1
+
+## Overview
+
+Aplikasi belajar harian personal (single-tenant) sebagai PWA React + Vite yang dilayani Cloudflare Worker (Hono + TypeScript) dengan D1. Login pemilik lewat Cloudflare Access (email OTP); OpenClaw memanggil endpoint integrasi dengan Bearer token. AI memakai OpenCode Go (OpenAI-compatible) dengan fallback otomatis ke provider lain yang key-nya terisi; dua adapter: OpenAI-compatible dan Anthropic Messages. v0.1 mencakup goal → roadmap, sesi harian sparse (recall → konsep → teach-back → umpan balik AI → jadwalkan review), chat in-app + Telegram via OpenClaw, pengaturan provider, dashboard token/biaya, budget cap lokal, export JSON, dan skill/contoh cron OpenClaw.
+
+## Architecture Decisions
+
+- **Satu Worker + static assets** lewat `@cloudflare/vite-plugin`: Worker Hono menangani `/api/*` (run_worker_first), aset PWA dari `dist/client` dengan SPA fallback. Tanpa domain, `*.workers.dev`.
+- **Tanpa ORM**: migrasi SQL D1 di `migrations/`, query lewat helper tipis di `src/worker/db.ts`.
+- **Provider AI sebagai baris tabel `ai_providers`** (bukan satu JSON di settings) supaya fallback otomatis per prioritas mudah: kolom `protocol` (`openai` | `anthropic`), `base_url`, `model`, `api_key_enc`, `price_in`, `price_out`, `enabled`, `priority`. Tabel `settings` key-value untuk `active_provider_id`, `budget_cap_usd`, `tavily_key_enc`, `timezone`.
+- **Enkripsi**: AES-GCM 256, kunci diturunkan dari `APP_SECRET` (HKDF-SHA-256). Format `v1.<iv_b64>.<ct_b64>`. API key hanya pernah dikembalikan tersamar (`••••abcd`).
+- **Biaya dalam micro-USD integer** (`cost_micros = round(token_in * price_in + token_out * price_out)`) menghindari galat floating point; budget cap disimpan USD dan dibandingkan dalam micro-USD. Bulan dihitung dengan `timezone` dari settings.
+- **Auth**: Cloudflare Access di edge untuk semua route; middleware Worker menolak `/api/*` (non-integrasi) di production bila header `Cf-Access-Authenticated-User-Email` tidak ada. Dev/test bypass. `/api/integration/*` wajib `Authorization: Bearer <INTEGRATION_TOKEN>` (perbandingan timing-safe) + rate limit per isolate.
+- **Tavily opsional**: tanpa key, `/api/research` dan tool `search_web` mengembalikan `{ available: false }`; AI diberi tahu tidak ada akses web.
+- **Learning engine murni** di `src/worker/lib/review.ts` (interval 1,3,7,14,30,60 hari; lulus naik satu tingkat, gagal reset 1 hari) — tanpa ketergantungan I/O, mudah dites.
+- **Sesi lazy**: dibuat saat `GET /api/today` dipanggil; hari terlewat tidak di-generate ulang.
+- **Semua perubahan roadmap lewat `roadmap_proposals` yang di-approve pemilik** (termasuk dari chat/OpenClaw); tidak ada auto-apply di v0.1 (lebih aman dan sederhana; bisa ditambah nanti).
+- **Streaming**: chat & sesi memakai SSE dari Worker; langkah tool chat dijalankan non-stream (maks 3 langkah) lalu jawaban akhir di-stream. Usage dicatat per panggilan model; jika provider tidak mengembalikan usage saat streaming, estimasi dari panjang teks.
+- **Frontend**: React 19 + Vite + `vite-plugin-pwa` (precache aset statis saja; `/api/*` dan halaman Access tidak pernah di-cache), React Router library mode, fetch + hook ringan (tanpa state library). Token CSS semantik dengan `[data-theme="light"|"dark"]`, Satoshi + JetBrains Mono via Fontsource.
+- **Kualitas**: Ultracite + Biome (`bun run lint`, `bun run format`), `tsc --noEmit`, Vitest + `@cloudflare/vitest-pool-workers` (D1 lokal per test), build Vite, CI GitHub Actions. E2E/verifikasi visual pakai `agent-browser`.
+- **Tooling Cloudflare: `cf` CLI 1.0 + `cloudflare.config.ts`** (menggantikan Wrangler; `@cloudflare/vite-plugin` 2.x tidak membaca `wrangler.jsonc`). `cf` butuh Node.js; script tetap `bun run`.
+- **Setup**: `bun run setup` (dan `npm run setup`) menjalankan `scripts/setup.ts`: cek login `cf`, buat D1, migrasi, generate `APP_SECRET` + `INTEGRATION_TOKEN` (ke `.dev.vars` lokal atau secret `cf`), build, deploy, lalu cetak langkah Access & OpenClaw. Tidak pernah menulis secret ke file yang di-commit.
+
+## Task List
+
+Task detail (acceptance criteria + verifikasi) ada di `tasks/todo.md`.
+
+### Phase 0 — Fondasi repo & UI shell
+
+- [x] Task 1: Scaffold proyek (Bun + Vite + React + Hono Worker + `cf` CLI 1.0 / `cloudflare.config.ts` + CSS tokens, Ultracite/Biome, lisensi MIT, README awal)
+- [x] Task 2: CI GitHub Actions (install, lint, typecheck, test, build)
+- [x] Task 3: Design tokens dua mode + PWA shell + font + ikon 進歩
+
+**Checkpoint A:** lint, typecheck, test, build hijau; shell tampil di terang & gelap (agent-browser), tanpa error console.
+- [x] Otomatis: semua command hijau + verifikasi browser selesai
+- [ ] Review manusia sebelum lanjut Phase 1
+
+### Phase 1 — Data, Settings, AI, Budget
+
+- [ ] Task 4: Migrasi D1 awal (semua tabel + index) + helper DB + tes migrasi
+- [ ] Task 5: Modul kripto AES-GCM + timing-safe compare + tes
+- [ ] Task 6: API & UI Settings (provider CRUD, key terenkripsi tersamar, preset, harga, budget, timezone)
+- [ ] Task 7: Adapter OpenAI-compatible (stream & non-stream, usage, error) + tes
+- [ ] Task 8: Adapter Anthropic Messages (stream & non-stream, usage, error) + tes
+- [ ] Task 9: Router AI + fallback otomatis + budget guard + pencatatan usage + endpoint/UI usage
+- [ ] Task 10: Endpoint tes koneksi provider + tes manual dengan key OpenCode Go
+
+**Checkpoint B:** tes hijau; tes koneksi OpenCode Go berhasil (atau error jelas + fallback teruji); usage tercatat; budget 80%/100% teruji.
+
+### Phase 2 — Riset & roadmap
+
+- [ ] Task 11: Layanan riset Tavily + fetch halaman (SSRF guard, truncation, caps) + graceful tanpa key
+- [ ] Task 12: Generate goal + roadmap (JSON tervalidasi zod, retry sekali, simpan konsep/prasyarat/sumber)
+- [ ] Task 13: UI onboarding goal (satu layar 4 isian) + halaman Roadmap
+
+**Checkpoint C:** buat goal → roadmap muncul dengan prasyarat/alasan/kriteria/sumber; alur tanpa Tavily tetap jalan.
+
+### Phase 3 — Sesi harian & review
+
+- [ ] Task 14: Review scheduler murni + tes (lulus/gagal, lapses, kategori)
+- [ ] Task 15: API today + pembuatan sesi lazy + penilaian AI (rubrik 1–4) + self-check fallback + update review/mastery
+- [ ] Task 16: UI Today & alur sesi (recall → konsep → teach-back → umpan balik → jadwal) responsif
+
+**Checkpoint D:** sesi lengkap jalan end-to-end di lokal dengan data seed; skor ≥3 menaikkan interval, <3 reset ke 1 hari.
+
+### Phase 4 — Chat & proposal
+
+- [ ] Task 17: Backend chat streaming + ringkasan bergulir + 10 pesan terakhir + tools (`search_web`, `fetch_page`, `propose_roadmap_update`)
+- [ ] Task 18: API proposal roadmap (approve/reject) + UI chat timeline gabungan (badge Telegram) + kartu proposal
+
+**Checkpoint E:** chat dengan tool bekerja, proposal bisa di-approve dan roadmap berubah; tanpa Tavily chat jujur tidak punya akses web.
+
+### Phase 5 — Integrasi OpenClaw
+
+- [ ] Task 19: Endpoint `/api/integration/*` (context, today, research, chat-log, roadmap/propose) + auth Bearer + rate limit + tes
+- [ ] Task 20: Skill OpenClaw + contoh cron + script (context/today/research/chat-log/propose) + dokumentasi env
+
+**Checkpoint F:** script integrasi dites terhadap dev Worker dengan token lokal (401 tanpa token, 200 dengan token).
+
+### Phase 6 — Polish, export, setup, rilis
+
+- [ ] Task 21: Export JSON (tanpa secret) + tombol di Settings + tes
+- [ ] Task 22: Keamanan & PWA polish (header keamanan, CSP, rate limit chat, service worker hanya aset statis, aksesibilitas, empty/error/loading states, tema toggle)
+- [ ] Task 23: Setup script `bun run setup`, README lengkap, `.dev.vars.example`, panduan Access & OpenClaw
+- [ ] Task 24: Verifikasi akhir (lint/typecheck/test/build, e2e agent-browser, buat repo GitHub public + push, deploy + Access + service token + smoke test — dengan konfirmasi)
+
+**Checkpoint G (rilis):** CI hijau di GitHub, URL `workers.dev` terlindungi Access, integrasi OpenClaw dites pemilik, README akurat.
+
+## Risks and Mitigations
+
+| Risiko                                                           | Dampak        | Mitigasi                                                                                           |
+| ---------------------------------------------------------------- | ------------- | -------------------------------------------------------------------------------------------------- |
+| OpenCode Go API menolak/limit untuk app non-coding-agent         | Tinggi        | Tes di Task 10 (awal); adapter generik + fallback otomatis; User-Agent sendiri & session ID stabil |
+| Format JSON AI tidak valid (roadmap/penilaian)                   | Sedang        | Validasi zod + retry sekali + pesan error jelas; self-check manual untuk penilaian                 |
+| Streaming tidak mengembalikan usage                              | Sedang        | Estimasi token dari panjang teks, tandai `estimated`; non-stream pakai usage aktual                |
+| Cloudflare Access setup manual di dashboard                      | Sedang        | Setup script cetak langkah + URL langsung; dites di checkpoint rilis dengan konfirmasi user        |
+| Versi OpenClaw berubah (terpasang 2026.12.16, update 2026.12.18) | Sedang        | Ikuti docs terbaru via Context7; skill ditulis defensif; dites di perangkat user                   |
+| Node lokal 24.22.2 di bawah patch keamanan                       | Rendah–Sedang | Sarankan upgrade Node 24.24.0+ / 26.15.1+ saat setup; app sendiri jalan di workerd/bun             |
+| Tavily belum ada key                                             | Rendah        | Degrade gracefully + tes jalur tanpa Tavily; jalur dengan key dites pakai mock                     |
+| Budget cap meleset karena harga default                          | Sedang        | Harga bisa diedit di Settings; cap dicek sebelum panggilan; usage dicatat setiap call              |
+| Service token Access statis / token integrasi bocor              | Tinggi        | Secret tidak pernah di-commit; rotasi terdokumentasi; rate limit; timing-safe compare              |
+
+## Open Questions
+
+- Tidak ada yang memblokir mulai. Konfirmasi user dibutuhkan sebelum: membuat repo GitHub public (Task 24), deploy ke Cloudflare (Task 23/24), dan mengisi API key OpenCode Go (lewat UI Settings, bukan chat).
+- Upgrade Node 24.24.0+ disarankan sebelum setup OpenClaw, bukan prasyarat build.

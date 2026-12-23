@@ -1,0 +1,5 @@
+# Nilai khusus test — JANGAN berisi secret asli.
+APP_SECRET=test-only-app-secret-not-for-production
+INTEGRATION_TOKEN=test-only-integration-token
+APP_URL=http://localhost:5173
+ENVIRONMENT=test

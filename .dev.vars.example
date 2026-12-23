@@ -1,0 +1,6 @@
+# Contoh nilai lokal. Salin ke .dev.vars (tidak di-commit) lalu isi nilai asli.
+# Di production, nilai ini disimpan sebagai Worker secret lewat `wrangler secret put`.
+APP_SECRET=ganti-dengan-string-acak-panjang
+INTEGRATION_TOKEN=ganti-dengan-token-acak-panjang
+APP_URL=http://localhost:5173
+ENVIRONMENT=development

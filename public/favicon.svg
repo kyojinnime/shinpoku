@@ -1,0 +1,16 @@
+<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+  <title>Shinpoku</title>
+  <rect fill="#0A0D12" height="64" rx="14" width="64" />
+  <text
+    dominant-baseline="central"
+    fill="#4FE3C1"
+    font-family="'Yu Gothic UI', 'Yu Gothic', 'Hiragino Sans', 'Noto Sans JP', sans-serif"
+    font-size="21"
+    font-weight="700"
+    text-anchor="middle"
+    x="32"
+    y="33"
+  >
+    進歩
+  </text>
+</svg>

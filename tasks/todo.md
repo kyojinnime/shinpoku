@@ -1,0 +1,545 @@
+# Shinpoku v0.1 — Task List
+
+Konvensi: setiap task selesai jika acceptance criteria terpenuhi dan verifikasi dijalankan. Command standar: `bun run lint`, `bun run typecheck`, `bun run test`, `bun run build`.
+
+## Task 1: Scaffold proyek
+
+**Description:** Inisialisasi repo (git init, branch `main`), `package.json` dengan Bun, Vite + React + TypeScript, Hono Worker, `cloudflare.config.ts` (cf CLI 1.0: assets SPA + `runWorkerFirst: ["/api/*"]`, D1 binding, secrets), Ultracite/Biome, `LICENSE` MIT, `.gitignore` (`.dev.vars`, `node_modules`, `dist`, `.cloudflare`), `.dev.vars.example`, `.dev.vars.test`, README awal. Script: `dev`, `build`, `preview`, `deploy`, `test`, `typecheck`, `lint`, `format`, `setup`.
+
+**Acceptance criteria:**
+
+- [x] `bun run build` menghasilkan aset klien + Worker tanpa error.
+- [x] `bun run lint` dan `bun run typecheck` hijau pada kode awal.
+- [x] `.dev.vars` dan secret lain tidak ter-track git; tidak ada secret di repo.
+
+**Verification:**
+
+- [x] `bun run lint && bun run typecheck && bun run build` sukses.
+- [x] `git status` bersih dari file secret.
+
+**Dependencies:** None
+**Files likely touched:** `package.json`, `vite.config.ts`, `cloudflare.config.ts`, `tsconfig.json`, `biome.jsonc`, `src/worker/index.ts`, `src/client/main.tsx`, `.gitignore`, `LICENSE`, `README.md`
+**Estimated scope:** Large (dikerjakan sekali jalan sebagai fondasi; >5 file konfigurasi)
+
+---
+
+## Task 2: CI GitHub Actions
+
+**Description:** Workflow `.github/workflows/ci.yml`: bun setup, `bun install --frozen-lockfile`, lint, typecheck, test, build. Trigger push & pull_request.
+
+**Acceptance criteria:**
+
+- [x] Workflow valid dan memakai `bun.lock`.
+- [x] Semua langkah CI bisa dijalankan lokal dengan urutan sama.
+
+**Verification:**
+
+- [x] Jalankan manual urutan command CI di lokal; semua sukses.
+- [x] Review YAML (tidak ada secret hard-coded).
+
+**Dependencies:** Task 1
+**Files likely touched:** `.github/workflows/ci.yml`
+**Estimated scope:** Small
+
+---
+
+## Task 3: Design tokens dua mode + PWA shell
+
+**Description:** Token CSS semantik terang (palet Fokus) & gelap (palet Malam) sesuai brief; toggle tema (system → light → dark) tersimpan di `localStorage` + meta `theme-color`; font Satoshi (self-host dari Fontshare) + JetBrains Mono (`@fontsource/jetbrains-mono`); shell aplikasi (top bar, nav Hari ini/Roadmap/Chat/Pengaturan) mengikuti kepadatan dashboard Malam di kedua mode; manifest PWA + ikon 進歩 (PNG 192/512/maskable + apple-touch + favicon SVG); animasi masuk halus yang menghormati `prefers-reduced-motion`.
+
+**Acceptance criteria:**
+
+- [x] Mode terang dan gelap sama-sama terbaca dan toggle bertahan setelah reload.
+- [x] Tanpa `prefers-color-scheme`/localStorage, default mengikuti sistem.
+- [x] Manifest + ikon valid; tidak ada error console di browser.
+
+**Verification:**
+
+- [x] `bun run build` sukses.
+- [x] `agent-browser`: buka dev server, screenshot terang & gelap (desktop + 390px), cek toggle, cek `errors` kosong.
+
+**Dependencies:** Task 1
+**Files likely touched:** `src/client/styles/tokens.css`, `src/client/app.tsx`, `src/client/theme.ts`, `src/client/components/theme-toggle.tsx`, `public/`
+**Estimated scope:** Medium
+
+---
+
+## Checkpoint A (setelah Task 1–3)
+
+- [x] `bun run lint`, `typecheck`, `test`, `build` hijau.
+- [x] Shell tampil rapi di mode terang & gelap pada desktop dan mobile.
+- [ ] Review singkat dengan human sebelum lanjut.
+
+---
+
+## Task 4: Migrasi D1 awal + helper DB
+
+**Description:** `migrations/0001_init.sql`: tabel `goals`, `roadmaps`, `concepts`, `concept_prerequisites`, `sources`, `concept_sources`, `sessions`, `review_items`, `session_answers`, `chat_messages`, `roadmap_proposals`, `ai_providers`, `settings`, `usage_records` + index yang perlu (`usage_records(created_at)`, `review_items(due_at)`, `sessions(goal_id, local_date)`, `chat_messages(channel, created_at)`). Helper `src/worker/db.ts` untuk query & batch. Binding D1 `DB`.
+
+**Acceptance criteria:**
+
+- [ ] Migrasi bersih diterapkan pada D1 lokal/test; tabel & index sesuai brief + `ai_providers`.
+- [ ] Helper DB terpakai di test contoh.
+
+**Verification:**
+
+- [ ] `bun run test` (test migrasi + insert/select dasar via vitest-pool-workers).
+
+**Dependencies:** Task 1
+**Files likely touched:** `migrations/0001_init.sql`, `src/worker/db.ts`, `tests/db.test.ts`, `cloudflare.config.ts`
+**Estimated scope:** Medium
+
+---
+
+## Task 5: Modul kripto & pembanding timing-safe
+
+**Description:** `src/worker/lib/crypto.ts`: enkripsi/dekripsi AES-GCM 256 dengan kunci turunan HKDF-SHA-256 dari `APP_SECRET`, format `v1.<iv_b64>.<ct_b64>`, masking key (`••••abcd`), `timingSafeEqual` untuk token. Tes round-trip, ciphertext berbeda tiap enkripsi (IV acak), gagal dekripsi dengan secret salah.
+
+**Acceptance criteria:**
+
+- [ ] Enkripsi → dekripsi mengembalikan teks asli; IV unik per panggilan.
+- [ ] Secret salah / format rusak menolak dengan error, bukan data salah.
+- [ ] `timingSafeEqual` benar untuk panjang beda/sama.
+
+**Verification:**
+
+- [ ] `bun run test tests/crypto.test.ts`.
+
+**Dependencies:** Task 1
+**Files likely touched:** `src/worker/lib/crypto.ts`, `tests/crypto.test.ts`
+**Estimated scope:** Small
+
+---
+
+## Task 6: API & UI Settings
+
+**Description:** `GET/PUT /api/settings`, CRUD `/api/providers` (preset: OpenCode Go, OpenCode Console, OpenRouter, Anthropic API + custom; `protocol`, `base_url`, `model`, `api_key` tulis-saja, `price_in`, `price_out`, `enabled`, `priority`), `active_provider_id`, `budget_cap_usd` (default 5), `timezone` (default `Asia/Jakarta`), `tavily_key` tulis-saja. Key tidak pernah dikembalikan (hanya tersamar); mengosongkan field key saat update mempertahankan key lama. UI Settings: form provider, preset, harga, budget, timezone, tes koneksi (placeholder sampai Task 10).
+
+**Acceptance criteria:**
+
+- [ ] Response API tidak pernah memuat plaintext API key/Tavily key.
+- [ ] Validasi input (base URL http/https, angka non-negatif, protocol enum) menolak input buruk dengan 400.
+- [ ] UI bisa simpan provider + budget dan menampilkannya kembali setelah reload.
+
+**Verification:**
+
+- [ ] `bun run test tests/settings.test.ts`.
+- [ ] `agent-browser`: isi settings, reload, nilai tampil; cek network response tanpa key.
+
+**Dependencies:** Task 4, Task 5, Task 3
+**Files likely touched:** `src/worker/routes/settings.ts`, `src/worker/services/settings.ts`, `src/client/screens/Settings.tsx`, `src/client/lib/api.ts`, `tests/settings.test.ts`
+**Estimated scope:** Medium
+
+---
+
+## Task 7: Adapter OpenAI-compatible
+
+**Description:** `src/worker/adapters/openai.ts`: chat completion non-stream & stream (SSE), kirim `User-Agent` sendiri + header session ID stabil (`x-session-id`/setara sesuai docs OpenCode), ekstraksi usage (termasuk `stream_options.include_usage` bila didukung) dan estimasi cadangan, parsing delta, error terstruktur (status, pesan, retryable). Interface adapter bersama di `src/worker/adapters/types.ts`.
+
+**Acceptance criteria:**
+
+- [ ] Non-stream mengembalikan teks + usage; stream menghasilkan delta berurutan dan usage/estimasi.
+- [ ] Error HTTP 4xx/5xx/timeout dipetakan ke error terstruktur.
+- [ ] Header wajib (User-Agent, session) terkirim (dicek di test fetch mock).
+
+**Verification:**
+
+- [ ] `bun run test tests/adapters-openai.test.ts` (fetch mock).
+
+**Dependencies:** Task 1
+**Files likely touched:** `src/worker/adapters/types.ts`, `src/worker/adapters/openai.ts`, `tests/adapters-openai.test.ts`
+**Estimated scope:** Medium
+
+---
+
+## Task 8: Adapter Anthropic Messages
+
+**Description:** `src/worker/adapters/anthropic.ts`: Messages API non-stream & stream (SSE `message_start`/`content_block_delta`/`message_delta`), header `x-api-key`, `anthropic-version`, system prompt terpisah, usage input/output, error terstruktur. Memenuhi interface adapter yang sama dengan Task 7.
+
+**Acceptance criteria:**
+
+- [ ] Non-stream & stream mengembalikan teks + usage.
+- [ ] Error 4xx/5xx/overloaded dipetakan ke error terstruktur.
+- [ ] Lolos contract test bersama dengan adapter OpenAI.
+
+**Verification:**
+
+- [ ] `bun run test tests/adapters-anthropic.test.ts tests/adapters-contract.test.ts`.
+
+**Dependencies:** Task 7
+**Files likely touched:** `src/worker/adapters/anthropic.ts`, `src/worker/adapters/index.ts`, `tests/adapters-anthropic.test.ts`, `tests/adapters-contract.test.ts`
+**Estimated scope:** Medium
+
+---
+
+## Task 9: Router AI, fallback, budget guard, usage
+
+**Description:** `src/worker/services/ai.ts`: pilih provider aktif lalu fallback berurutan sesuai prioritas (hanya yang `enabled` & punya key); sebelum panggilan cek budget bulan berjalan (zona waktu settings): ≥80% kembalikan peringatan, ≥100% blokir dengan 402/429 terstruktur; setelah panggilan catat `usage_records` (purpose, provider, model, token, `cost_micros`, `estimated`). Endpoint `GET /api/usage` (ringkasan bulan ini per tujuan + total + status budget). UI: meter budget di shell/Settings + daftar ringkas usage.
+
+**Acceptance criteria:**
+
+- [ ] Urutan fallback teruji (provider pertama gagal → provider kedua dipakai; usage dicatat per panggilan).
+- [ ] Budget 79.9% lolos, 80% beri peringatan, 100% blokir tanpa memanggil fetch.
+- [ ] `cost_micros = round(in*price_in + out*price_out)`; bulan dihitung pakai timezone settings.
+
+**Verification:**
+
+- [ ] `bun run test tests/ai-router.test.ts tests/budget.test.ts`.
+
+**Dependencies:** Task 4, Task 5, Task 6, Task 7, Task 8
+**Files likely touched:** `src/worker/services/ai.ts`, `src/worker/services/budget.ts`, `src/worker/routes/usage.ts`, `src/client/components/BudgetMeter.tsx`, `tests/ai-router.test.ts`
+**Estimated scope:** Medium
+
+---
+
+## Task 10: Endpoint tes koneksi provider
+
+**Description:** `POST /api/providers/:id/test`: panggilan kecil non-stream melewati budget guard + mencatat usage, mengembalikan ok/latensi/model/usage atau error jelas. Tombol "Tes koneksi" di Settings.
+
+**Acceptance criteria:**
+
+- [ ] Sukses & gagal (401/404/network) ditampilkan jelas di UI tanpa membocorkan key.
+- [ ] Panggilan tes tercatat di usage dan tunduk pada budget cap.
+
+**Verification:**
+
+- [ ] `bun run test tests/providers-test-endpoint.test.ts`.
+- [ ] Manual dengan key OpenCode Go asli lewat UI lokal: hasil sesuai; jika gagal, pesan error informatif (dicatat di brief).
+
+**Dependencies:** Task 9
+**Files likely touched:** `src/worker/routes/providers.ts`, `src/client/screens/Settings.tsx`, `tests/providers-test-endpoint.test.ts`
+**Estimated scope:** Small
+
+---
+
+## Checkpoint B (setelah Task 4–10)
+
+- [ ] Semua tes hijau; lint/typecheck/build hijau.
+- [ ] Tes koneksi OpenCode Go dijalankan dengan key asli (diisi user lewat UI).
+- [ ] Budget guard & pencatatan usage terbukti di test.
+
+---
+
+## Task 11: Layanan riset Tavily + fetch halaman
+
+**Description:** `src/worker/services/research.ts`: client Tavily search (basic) + extract opsional; fetch 2–3 URL hasil (timeout, batas ukuran, `text/html` saja, blokir IP privat/localhost/file & redirect ke alamat privat — SSRF guard), ekstraksi teks bersih, truncation; batas: 3–5 search/roadmap, 1–2 search/chat. Tanpa key → `{ available: false }`. Simpan `sources` (url, title, publisher, fetched_at, quote).
+
+**Acceptance criteria:**
+
+- [ ] Tanpa `tavily_key`, fungsi mengembalikan `{ available: false }` tanpa fetch.
+- [ ] URL privat/localhost/IP internal ditolak; response non-HTML/besar dipotong.
+- [ ] Hasil berisi daftar sumber ternormalisasi + ringkasan konten untuk prompt.
+
+**Verification:**
+
+- [ ] `bun run test tests/research.test.ts` (fetch mock, termasuk kasus SSRF & tanpa key).
+
+**Dependencies:** Task 4, Task 5
+**Files likely touched:** `src/worker/services/research.ts`, `src/worker/lib/url-guard.ts`, `tests/research.test.ts`
+**Estimated scope:** Medium
+
+---
+
+## Task 12: Generate goal + roadmap
+
+**Description:** `POST /api/goals` (outcome, level, minutes_per_day default 20, days_per_week default 5): AI buat judul goal + roadmap JSON (konsep, prasyarat, alasan, kriteria mastery, sumber), validasi zod, retry sekali jika invalid; riset Tavily if available; simpan goal, roadmap v1, concepts, prereqs, sources dalam batch. Endpoint `GET /api/goals`, `GET /api/roadmap`. Prompt & skema di `src/worker/services/prompts.ts`.
+
+**Acceptance criteria:**
+
+- [ ] Output AI valid tersimpan lengkap (konsep pertama `available`, sisanya `locked`; prasyarat & sumber terhubung).
+- [ ] JSON invalid → retry sekali; tetap invalid → error jelas + tidak ada data setengah tersimpan.
+- [ ] Tanpa Tavily, roadmap tetap dibuat tanpa sumber palsu; usage tercatat.
+
+**Verification:**
+
+- [ ] `bun run test tests/goals-roadmap.test.ts` (AI mock valid, invalid sekali lalu valid, invalid dua kali, tanpa Tavily).
+
+**Dependencies:** Task 9, Task 11
+**Files likely touched:** `src/worker/services/roadmap.ts`, `src/worker/services/prompts.ts`, `src/worker/routes/goals.ts`, `src/worker/lib/schemas.ts`, `tests/goals-roadmap.test.ts`
+**Estimated scope:** Medium
+
+---
+
+## Task 13: UI onboarding goal + halaman Roadmap
+
+**Description:** Layar onboarding satu halaman (outcome, level: pemula/pernah belajar/paham dasar, menit/hari default 20, hari/minggu default 5), tombol submit dengan status progress 15–40 detik, error & retry. Halaman Roadmap: daftar konsep dengan status, alasan, kriteria mastery, prasyarat, sumber; tombol menuju onboarding bila belum ada goal. State loading/empty/error.
+
+**Acceptance criteria:**
+
+- [ ] Submit form membuat goal + roadmap dan mengarahkan ke Today/Roadmap tanpa reload penuh.
+- [ ] Default 20 menit & 5 hari terisi; validasi field wajib.
+- [ ] Roadmap menampilkan seluruh informasi konsep & status dengan benar.
+
+**Verification:**
+
+- [ ] `bun run build`; `bun run test` (komponen/logic ringan bila ada).
+- [ ] `agent-browser` (dev server + mock/seeded data): isi form → roadmap tampil (terang & gelap, 390px & desktop), tanpa error console.
+
+**Dependencies:** Task 12, Task 3
+**Files likely touched:** `src/client/screens/Onboarding.tsx`, `src/client/screens/Roadmap.tsx`, `src/client/App.tsx`, `src/client/lib/api.ts`
+**Estimated scope:** Medium
+
+---
+
+## Checkpoint C (setelah Task 11–13)
+
+- [ ] Tes hijau; roadmap generation teruji untuk kasus valid/invalid/tanpa Tavily.
+- [ ] Alur buat goal → roadmap terverifikasi di browser.
+
+---
+
+## Task 14: Review scheduler murni
+
+**Description:** `src/worker/lib/review.ts`: interval `[1,3,7,14,30,60]`, transisi lulus (naik satu tingkat, maks 60) & gagal (reset 1 hari, `lapses++`), pemetaan skor 1–4 (lulus jika ≥3), perhitungan `due_at` berbasis tanggal lokal, pemilihan item due (campur antar konsep), penentuan konsep baru (prasyarat semua `mastered`). Fungsi murni tanpa I/O.
+
+**Acceptance criteria:**
+
+- [ ] Semua transisi interval & lapses teruji batas (lulus di 60 tetap 60; gagal di level mana pun → 1 hari).
+- [ ] Skor 3/4 lulus; 1–2 gagal.
+- [ ] Konsep hanya `available` jika semua prasyarat `mastered`.
+
+**Verification:**
+
+- [ ] `bun run test tests/review.test.ts`.
+
+**Dependencies:** Task 4
+**Files likely touched:** `src/worker/lib/review.ts`, `tests/review.test.ts`
+**Estimated scope:** Small
+
+---
+
+## Task 15: API today, sesi lazy, penilaian AI, update review
+
+**Description:** `GET /api/today`: tanggal lokal (timezone settings), buat sesi hari ini secara lazy bila belum ada (atau kembalikan sesi selesai), isi: item recall due, konsep baru (atau null), tugas/teach-back. `POST /api/today/answer`: kirim jawaban (recall/teach-back) → AI nilai rubrik 1–4 JSON tervalidasi (retry sekali) + umpan balik 2–4 kalimat + jawaban acuan; update `review_items` (due, interval, reps, lapses, hasil terakhir), status concept (`mastered` jika teach-back lulus, `learning` jika belum), simpan `session_answers`, catat usage. Bila AI gagal: simpan jawaban + kembalikan opsi self-check (`POST /api/today/self-check` menerima lulus/gagal manual). Hari terlewat tidak di-generate.
+
+**Acceptance criteria:**
+
+- [ ] Dua panggilan `GET /api/today` di hari yang sama tidak membuat sesi ganda.
+- [ ] Skor ≥3 menaikkan interval & (untuk teach-back) menandai konsep `mastered`; skor <3 reset 1 hari.
+- [ ] Gagal AI → jawaban tersimpan, response memberi opsi self-check, tidak ada update jadwal sebelum self-check.
+- [ ] Usage tercatat untuk setiap panggilan penilaian.
+
+**Verification:**
+
+- [ ] `bun run test tests/today.test.ts` (mock AI: lulus, gagal, invalid→retry, AI error, self-check, lazy session).
+
+**Dependencies:** Task 9, Task 12, Task 14
+**Files likely touched:** `src/worker/routes/today.ts`, `src/worker/services/session.ts`, `src/worker/services/grading.ts`, `src/worker/lib/review.ts`, `tests/today.test.ts`
+**Estimated scope:** Large → dipecah saat implementasi: (a) today+session creation, (b) grading+review update+self-check
+
+---
+
+## Task 16: UI Today & alur sesi
+
+**Description:** Halaman Today (ringkasan sesi, review due, konsep hari ini, CTA mulai) dan alur sesi bertahap: recall (satu per satu) → konsep (alasan, kriteria, contoh) → tugas/teach-back (textarea) → umpan balik skor + jawaban acuan → ringkasan jadwal review. Termasuk self-check bila AI gagal. Responsif mobile-first; animasi halus; status loading/error.
+
+**Acceptance criteria:**
+
+- [ ] Alur lengkap bisa diklik dari Today sampai ringkasan jadwal tanpa dead end.
+- [ ] Jawaban kosong tidak bisa dikirim; error jaringan menampilkan pesan & bisa coba lagi.
+- [ ] Tampilan rapi di 390px dan desktop, terang & gelap.
+
+**Verification:**
+
+- [ ] `bun run build`.
+- [ ] `agent-browser` dengan mock/seeded data: jalankan satu sesi penuh; screenshot tiap langkah; `errors` kosong.
+
+**Dependencies:** Task 15, Task 3
+**Files likely touched:** `src/client/screens/Today.tsx`, `src/client/components/SessionFlow.tsx`, `src/client/lib/api.ts`, `src/client/styles/tokens.css`
+**Estimated scope:** Medium
+
+---
+
+## Checkpoint D (setelah Task 14–16)
+
+- [ ] Tes hijau; lint/typecheck/build hijau.
+- [ ] Satu sesi penuh berjalan di browser lokal (data seed/mock) dan jadwal review berubah benar.
+
+---
+
+## Task 17: Backend chat + tools + proposal
+
+**Description:** `POST /api/chat` (SSE streaming): konteks = ringkasan bergulir + 10 pesan terakhir + potongan roadmap relevan; tools: `search_web` (Tavily, maks 2/pesan), `fetch_page`, `propose_roadmap_update` (simpan `roadmap_proposals` status `pending`, validasi patch); maks 3 langkah tool per pesan; simpan `chat_messages` (channel `app`); ringkasan diperbarui berkala (mis. setelah 20 pesan); usage untuk setiap panggilan. `GET /api/chat/messages` untuk riwayat. `POST /api/roadmap/proposals/:id/approve|reject` menerapkan patch ke roadmap (versi baru) atau menolak.
+
+**Acceptance criteria:**
+
+- [ ] Stream mengirim delta lalu event selesai; pesan tersimpan.
+- [ ] Tool loop berhenti di 3 langkah; tanpa Tavily `search_web` mengembalikan `available:false` dan AI tidak mengarang sumber.
+- [ ] Approve proposal mengubah roadmap & menaikkan versi; reject tidak mengubah apa pun.
+- [ ] Konteks yang dikirim ke AI hanya ringkasan + 10 pesan terakhir (dites).
+
+**Verification:**
+
+- [ ] `bun run test tests/chat.test.ts tests/proposals.test.ts` (AI mock + tool call).
+
+**Dependencies:** Task 11, Task 12, Task 9
+**Files likely touched:** `src/worker/routes/chat.ts`, `src/worker/services/chat.ts`, `src/worker/services/tools.ts`, `src/worker/routes/proposals.ts`, `tests/chat.test.ts`
+**Estimated scope:** Large → dipecah saat implementasi: (a) chat stream+context, (b) tools+tools loop, (c) proposals API
+
+---
+
+## Task 18: UI chat + timeline gabungan + kartu proposal
+
+**Description:** Halaman Chat: timeline pesan app + Telegram (badge kecil "Telegram"), streaming jawaban, input + kirim, error/retry, tampilan proposal pending dengan tombol Terapkan/Tolak. Halaman Roadmap menampilkan proposal pending yang sama.
+
+**Acceptance criteria:**
+
+- [ ] Pesan baru muncul & ter-stream; badge Telegram tampil hanya untuk channel `telegram`.
+- [ ] Approve/reject proposal memperbarui UI tanpa reload.
+- [ ] Tidak ada HTML mentah dari AI yang dieksekusi (render aman).
+
+**Verification:**
+
+- [ ] `bun run build`.
+- [ ] `agent-browser` (mock/seeded): kirim pesan, lihat stream, approve proposal; desktop + 390px.
+
+**Dependencies:** Task 17, Task 13
+**Files likely touched:** `src/client/screens/Chat.tsx`, `src/client/components/ProposalCard.tsx`, `src/client/screens/Roadmap.tsx`, `src/client/lib/api.ts`
+**Estimated scope:** Medium
+
+---
+
+## Checkpoint E (setelah Task 17–18)
+
+- [ ] Tes chat & proposal hijau; chat dengan tool & approval proposal terbukti di browser.
+
+---
+
+## Task 19: Endpoint integrasi OpenClaw
+
+**Description:** Route `/api/integration/*` dengan middleware Bearer `INTEGRATION_TOKEN` (timing-safe) + rate limit: `GET /context`, `GET /today`, `POST /research`, `POST /chat-log`, `POST /roadmap/propose`. Validasi payload zod; `/today` mengembalikan ringkasan siap-announce (goal, konsep, alasan, kriteria, jumlah review due, link PWA); `/research` mengembalikan `{ available:false }` tanpa Tavily; `/chat-log` menyimpan pesan channel `telegram`. `POST /api/integration/chat` tidak dibuat di v0.1 (di luar default).
+
+**Acceptance criteria:**
+
+- [ ] Tanpa/dengan token salah → 401; token benar → 200.
+- [ ] Rate limit mengembalikan 429 setelah batas terlampaui.
+- [ ] Semua payload tervalidasi; chat-log tersimpan dan muncul di riwayat; propose membuat proposal pending.
+- [ ] `/context` & `/today` menyertakan status budget & link PWA (`APP_URL`).
+
+**Verification:**
+
+- [ ] `bun run test tests/integration.test.ts`.
+
+**Dependencies:** Task 15, Task 17, Task 11
+**Files likely touched:** `src/worker/routes/integration.ts`, `src/worker/lib/rate-limit.ts`, `src/worker/lib/schemas.ts`, `tests/integration.test.ts`
+**Estimated scope:** Medium
+
+---
+
+## Task 20: Skill OpenClaw, cron, script
+
+**Description:** `openclaw/skills/shinpoku/SKILL.md` (tools: context, today, research, chat-log, roadmap propose — sesuai kontrak & perilaku OpenClaw-first), `openclaw/cron/reminders.example.yaml` (atau format docs terbaru) dengan jam fleksibel + format pesan 6–8 baris, script shell/TS (`openclaw/scripts/*.sh`) untuk memanggil endpoint dengan `SHINPOKU_URL`, `INTEGRATION_TOKEN`, header Access service token. Panduan singkat di README/docs. Ikuti dokumentasi OpenClaw terbaru via Context7; tandai bagian yang perlu dites di perangkat user.
+
+**Acceptance criteria:**
+
+- [ ] Script memanggil endpoint dev Worker dengan token lokal: tanpa token → error jelas, dengan token → JSON benar.
+- [ ] Instruksi jelas untuk URL, token, dan header Access (`CF-Access-Client-Id`/`CF-Access-Client-Secret`).
+- [ ] Format pesan pengingat sesuai keputusan (ringkas, tanpa follow-up, baris review hilang jika 0).
+
+**Verification:**
+
+- [ ] Jalankan script terhadap `bun run dev` (dev bypass/token lokal).
+- [ ] Review dokumen terhadap docs OpenClaw terbaru.
+
+**Dependencies:** Task 19
+**Files likely touched:** `openclaw/skills/shinpoku/SKILL.md`, `openclaw/scripts/today.sh`, `openclaw/integration.ts`, `docs/openclaw.md`
+**Estimated scope:** Medium
+
+---
+
+## Checkpoint F (setelah Task 19–20)
+
+- [ ] Tes integrasi hijau; script OpenClaw dites terhadap dev Worker.
+- [ ] Review dengan human sebelum lanjut ke rilis.
+
+---
+
+## Task 21: Export JSON
+
+**Description:** `GET /api/export`: unduh JSON berisi semua tabel domain (`goals`, `roadmaps`, `concepts`, `concept_prerequisites`, `sources`, `concept_sources`, `sessions`, `review_items`, `session_answers`, `chat_messages`, `roadmap_proposals`, `usage_records` + settings non-secret seperti budget/timezone/provider tanpa key terenkripsi). Kecualikan `api_key_enc`, `tavily_key_enc`, `APP_SECRET`, `INTEGRATION_TOKEN`. Tombol "Export data" di Settings.
+
+**Acceptance criteria:**
+
+- [ ] File export tidak memuat ciphertext/key/token apa pun.
+- [ ] Data yang diekspor konsisten (semua tabel ada, array kosong jika kosong).
+
+**Verification:**
+
+- [ ] `bun run test tests/export.test.ts` (cek key terlarang tidak muncul di JSON).
+
+**Dependencies:** Task 6, Task 15, Task 17
+**Files likely touched:** `src/worker/routes/export.ts`, `src/client/screens/Settings.tsx`, `tests/export.test.ts`
+**Estimated scope:** Small
+
+---
+
+## Task 22: Keamanan & PWA polish
+
+**Description:** Header keamanan (CSP ketat tanpa `unsafe-eval`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `X-Frame-Options`/`frame-ancestors`), CORS same-origin, rate limit endpoint chat, service worker hanya precache aset statis + navigasi offline shell (tidak pernah `/api/*` atau halaman Access), aksesibilitas (label, fokus terlihat, kontras, `aria-live` untuk feedback, `prefers-reduced-motion`), state loading/empty/error di semua layar, meta PWA lengkap + ikon.
+
+**Acceptance criteria:**
+
+- [ ] Semua route memuat header keamanan; CSP tidak memblokir aset sendiri/font.
+- [ ] Service worker tidak menyimpan response `/api/*` (dicek di test/manual).
+- [ ] Tidak ada pelanggaran axe basic/console error pada layar utama; navigasi keyboard berfungsi.
+
+**Verification:**
+
+- [ ] `bun run test`; `agent-browser` cek console/errors + screenshots terang/gelap; cek cache storage di browser.
+
+**Dependencies:** Task 3, Task 16, Task 18
+**Files likely touched:** `src/worker/index.ts`, `src/worker/middleware/security.ts`, `vite.config.ts`, `src/client/styles/tokens.css`, `src/client/App.tsx`
+**Estimated scope:** Medium
+
+---
+
+## Task 23: Setup script + README + docs
+
+**Description:** `scripts/setup.ts` (`bun run setup`, juga via `npm run setup`): cek versi bun/node/cf/gh, `npx cf auth login` bila perlu, buat D1 bila belum ada, terapkan migrasi, generate `APP_SECRET` & `INTEGRATION_TOKEN` (dev: `.dev.vars`; prod: secret `cf` lewat file/secret), `.dev.vars.example`, build, deploy (minta konfirmasi), cetak langkah Access (aplikasi Access, policy email OTP, service token, `APP_URL`) dan OpenClaw. README: fitur, arsitektur singkat, setup lokal, deploy, Access, OpenClaw, biaya & privasi, troubleshooting, lisensi. `docs/adr/` bila ada keputusan yang layak.
+
+**Acceptance criteria:**
+
+- [ ] `bun run setup --help` jalan; langkah lokal (dev secrets) idempoten tanpa menimpa secret yang ada.
+- [ ] Tidak ada secret yang ditulis ke file ter-commit; `.gitignore` mencakup `.dev.vars` & `.cloudflare`.
+- [ ] README bisa diikuti dari nol oleh pemilik akun Cloudflare.
+
+**Verification:**
+
+- [ ] Jalankan `bun run setup` di mode lokal (tanpa deploy) di mesin ini; cek file yang dihasilkan.
+- [ ] Review README terhadap brief (semua fitur & batasan v0.1).
+
+**Dependencies:** Task 1, Task 9, Task 19
+**Files likely touched:** `scripts/setup.ts`, `README.md`, `.dev.vars.example`, `docs/openclaw.md`, `package.json`
+**Estimated scope:** Medium
+
+---
+
+## Task 24: Verifikasi akhir & rilis
+
+**Description:** Jalankan seluruh gate kualitas; e2e `agent-browser` untuk alur utama (onboarding → roadmap → sesi → chat → settings/export) di lokal; buat repo GitHub public `kyojinnime/shinpoku` + push (dengan konfirmasi); deploy Worker + D1 (dengan konfirmasi); pasang Cloudflare Access (email OTP) + service token + secrets; smoke test URL `workers.dev`; verifikasi script OpenClaw terhadap URL produksi (token dipegang user).
+
+**Acceptance criteria:**
+
+- [ ] CI GitHub hijau (lint, typecheck, test, build).
+- [ ] URL produksi menolak akses tanpa login Access; setelah login, alur utama jalan.
+- [ ] Tidak ada secret di riwayat git/repo.
+- [ ] Checklist brief v0.1 terpenuhi; catatan risiko & hasil tes OpenCode Go dicatat di brief.
+
+**Verification:**
+
+- [ ] `bun run lint && bun run typecheck && bun run test && bun run build`.
+- [ ] `agent-browser` e2e lokal + smoke test URL produksi (layar terang & gelap, 390px & desktop).
+- [ ] `git log`/scan repo untuk secret.
+
+**Dependencies:** Semua task sebelumnya
+**Files likely touched:** `README.md`, `shinpoku-brief.md`, konfigurasi deploy
+**Estimated scope:** Medium (operasional, butuh konfirmasi user)
+
+---
+
+## Checkpoint G — Rilis
+
+- [ ] CI hijau di GitHub.
+- [ ] Deploy + Access aktif; smoke test lolos.
+- [ ] OpenClaw di perangkat user dites (minimal `/context` dan `/today`).
+- [ ] Catatan risiko tersisa ditulis di brief.
