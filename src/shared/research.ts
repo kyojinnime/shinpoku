@@ -1,10 +1,6 @@
-export interface ResearchSource {
-  fetchedAt: string | null;
-  publisher: string;
-  quote: string;
-  title: string;
-  url: string;
-}
+import type { ConceptSourceDto } from "./roadmap";
+
+export type ResearchSource = ConceptSourceDto;
 
 export type ResearchUnavailableReason =
   "not_configured" | "no_results" | "error";

@@ -1,4 +1,4 @@
-import type { ResearchResult } from "../../shared/research";
+import type { ResearchResult, ResearchSource } from "../../shared/research";
 import type {
   ConceptDto,
   ConceptSourceDto,
@@ -54,6 +54,7 @@ interface RoadmapRow {
 interface ConceptRow {
   id: string;
   mastery_criteria: string;
+  objective: string;
   position: number;
   status: ConceptStatus;
   title: string;
@@ -69,9 +70,15 @@ interface PrerequisiteRow {
 interface ConceptSourceRow {
   concept_id: string;
   fetched_at: string | null;
+  kind: string;
   publisher: string;
   quote: string;
   title: string;
+  url: string;
+}
+
+interface SourceUrlRow {
+  id: string;
   url: string;
 }
 
@@ -268,11 +275,12 @@ async function persistDraft(
   for (const [index, concept] of draft.concepts.entries()) {
     statements.push(
       env.DB.prepare(
-        "INSERT INTO concepts (id, roadmap_id, title, why, mastery_criteria, position, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+        "INSERT INTO concepts (id, roadmap_id, title, objective, why, mastery_criteria, position, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
       ).bind(
         conceptIds[index],
         roadmapId,
         concept.title,
+        concept.objective,
         concept.why,
         JSON.stringify(concept.mastery_criteria),
         index + 1,
@@ -300,7 +308,7 @@ async function persistDraft(
       const researchSource = researchByUrl.get(citation.url);
       statements.push(
         env.DB.prepare(
-          "INSERT INTO sources (id, url, title, publisher, fetched_at, quote, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+          "INSERT INTO sources (id, url, title, publisher, fetched_at, quote, kind, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
         ).bind(
           sourceId,
           citation.url,
@@ -308,6 +316,7 @@ async function persistDraft(
           researchSource?.publisher ?? "",
           researchSource?.fetchedAt ?? null,
           citation.quote,
+          researchSource?.kind ?? "article",
           now
         )
       );
@@ -328,6 +337,99 @@ async function persistDraft(
 
   await env.DB.batch(statements);
   return goalId;
+}
+
+export async function getConceptSources(
+  db: D1Database,
+  conceptId: string
+): Promise<ConceptSourceDto[]> {
+  const rows = await allRows<Omit<ConceptSourceRow, "concept_id">>(
+    db,
+    "SELECT s.url, s.title, s.publisher, s.fetched_at, s.quote, s.kind FROM concept_sources cs JOIN sources s ON s.id = cs.source_id WHERE cs.concept_id = ? ORDER BY s.title ASC",
+    conceptId
+  );
+  return rows.map((row) => ({
+    url: row.url,
+    title: row.title,
+    publisher: row.publisher,
+    fetchedAt: row.fetched_at,
+    quote: row.quote,
+    kind: row.kind === "video" ? "video" : "article",
+  }));
+}
+
+/** Gabungkan sumber hasil riset ke Concept tanpa menduplikasi URL. */
+export async function saveConceptSources(
+  db: D1Database,
+  conceptId: string,
+  incoming: ResearchSource[]
+): Promise<void> {
+  const unique = new Map<string, ResearchSource>();
+  for (const source of incoming) {
+    const url = source.url.trim();
+    if (url && !unique.has(url)) {
+      unique.set(url, { ...source, url });
+    }
+  }
+  if (unique.size === 0) {
+    return;
+  }
+  const urls = [...unique.keys()];
+  const placeholders = urls.map(() => "?").join(", ");
+  const existingRows = await allRows<SourceUrlRow>(
+    db,
+    `SELECT id, url FROM sources WHERE url IN (${placeholders})`,
+    ...urls
+  );
+  const sourceIdByUrl = new Map(existingRows.map((row) => [row.url, row.id]));
+  const statements: D1PreparedStatement[] = [];
+  const now = nowIso();
+  for (const source of unique.values()) {
+    let sourceId = sourceIdByUrl.get(source.url);
+    if (sourceId) {
+      statements.push(
+        db
+          .prepare(
+            "UPDATE sources SET title = ?, publisher = ?, fetched_at = ?, quote = ?, kind = ? WHERE id = ?"
+          )
+          .bind(
+            source.title,
+            source.publisher,
+            source.fetchedAt,
+            source.quote,
+            source.kind,
+            sourceId
+          )
+      );
+    } else {
+      sourceId = newId();
+      sourceIdByUrl.set(source.url, sourceId);
+      statements.push(
+        db
+          .prepare(
+            "INSERT INTO sources (id, url, title, publisher, fetched_at, quote, kind, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+          )
+          .bind(
+            sourceId,
+            source.url,
+            source.title,
+            source.publisher,
+            source.fetchedAt,
+            source.quote,
+            source.kind,
+            now
+          )
+      );
+    }
+    statements.push(
+      db
+        .prepare(
+          "INSERT OR IGNORE INTO concept_sources (concept_id, source_id) VALUES (?, ?)"
+        )
+        .bind(conceptId, sourceId)
+    );
+  }
+  await db.batch(statements);
 }
 
 export async function createGoalWithRoadmap(
@@ -400,7 +502,7 @@ export async function getActiveRoadmap(
   );
   const sourceRows = await allRows<ConceptSourceRow>(
     db,
-    "SELECT cs.concept_id, s.url, s.title, s.publisher, s.fetched_at, s.quote FROM concept_sources cs JOIN sources s ON s.id = cs.source_id WHERE cs.concept_id IN (SELECT id FROM concepts WHERE roadmap_id = ?) ORDER BY s.title ASC",
+    "SELECT cs.concept_id, s.url, s.title, s.publisher, s.fetched_at, s.quote, s.kind FROM concept_sources cs JOIN sources s ON s.id = cs.source_id WHERE cs.concept_id IN (SELECT id FROM concepts WHERE roadmap_id = ?) ORDER BY s.title ASC",
     roadmap.id
   );
 
@@ -419,6 +521,7 @@ export async function getActiveRoadmap(
       publisher: row.publisher,
       fetchedAt: row.fetched_at,
       quote: row.quote,
+      kind: row.kind === "video" ? "video" : "article",
     });
     sourcesByConcept.set(row.concept_id, list);
   }
@@ -426,6 +529,7 @@ export async function getActiveRoadmap(
   const concepts: ConceptDto[] = conceptRows.map((row) => ({
     id: row.id,
     title: row.title,
+    objective: row.objective,
     why: row.why,
     masteryCriteria: parseStringArray(row.mastery_criteria),
     position: row.position,

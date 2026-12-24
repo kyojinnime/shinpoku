@@ -5,6 +5,7 @@ import { decryptSecret } from "../lib/crypto";
 import { UrlGuardError, validatePublicUrl } from "../lib/url-guard";
 
 const TAVILY_SEARCH_URL = "https://api.tavily.com/search";
+const YOUTUBE_OEMBED_URL = "https://www.youtube.com/oembed";
 const MAX_QUERIES = 5;
 const MAX_QUERY_LENGTH = 240;
 const DEFAULT_MAX_SEARCHES = 3;
@@ -12,9 +13,19 @@ const DEFAULT_MAX_PAGES = 3;
 const TAVILY_MAX_RESULTS = 4;
 const TAVILY_TIMEOUT_MS = 15_000;
 const PAGE_TIMEOUT_MS = 10_000;
+const OEMBED_TIMEOUT_MS = 10_000;
 const MAX_PAGE_BYTES = 300_000;
 const MAX_EXCERPT_CHARS = 1200;
+const MAX_VIDEO_QUOTE_CHARS = 300;
 const MAX_REDIRECTS = 3;
+const YOUTUBE_HOSTS = new Set([
+  "youtube.com",
+  "www.youtube.com",
+  "m.youtube.com",
+  "youtu.be",
+  "www.youtu.be",
+]);
+const YOUTUBE_ID = /^[A-Za-z0-9_-]{6,20}$/u;
 
 const SCRIPT_STYLE_BLOCKS =
   /<(?<tag>script|style|noscript|svg|template)\b[\s\S]*?<\/\k<tag>>/giu;
@@ -36,6 +47,7 @@ export interface ResearchOptions {
   maxPages?: number;
   maxSearches?: number;
   queries: string[];
+  videoQuery?: string;
 }
 
 interface TavilyResult {
@@ -239,6 +251,9 @@ async function toSource(
   } catch {
     return null;
   }
+  if (isYouTubeUrl(candidate.url)) {
+    return null;
+  }
   const publisher = publisherFromUrl(candidate.url);
   const title = candidate.title.trim() || publisher || candidate.url;
   try {
@@ -252,6 +267,7 @@ async function toSource(
       publisher,
       fetchedAt: nowIso(),
       quote,
+      kind: "article",
     };
   } catch {
     return {
@@ -260,8 +276,164 @@ async function toSource(
       publisher,
       fetchedAt: null,
       quote: candidate.content.slice(0, MAX_EXCERPT_CHARS).trim(),
+      kind: "article",
     };
   }
+}
+
+/** Query riset per Concept: judul + objective, plus pencarian video opsional. */
+export function conceptResearchQueries(concept: {
+  objective: string;
+  title: string;
+}): { queries: string[]; videoQuery: string } {
+  const base = [concept.title, concept.objective]
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .join(" ");
+  const articleQuery = (base || concept.title)
+    .replace(WHITESPACE, " ")
+    .slice(0, MAX_QUERY_LENGTH);
+  const videoQuery = `${concept.title} youtube tutorial`
+    .replace(WHITESPACE, " ")
+    .slice(0, MAX_QUERY_LENGTH);
+  return { queries: [articleQuery], videoQuery };
+}
+
+export function isYouTubeUrl(raw: string): boolean {
+  try {
+    const parsed = new URL(raw);
+    return (
+      (parsed.protocol === "https:" || parsed.protocol === "http:") &&
+      YOUTUBE_HOSTS.has(parsed.hostname.toLowerCase())
+    );
+  } catch {
+    return false;
+  }
+}
+
+function canonicalYouTubeUrl(raw: string): string | null {
+  try {
+    const parsed = new URL(raw);
+    if (!YOUTUBE_HOSTS.has(parsed.hostname.toLowerCase())) {
+      return null;
+    }
+    const host = parsed.hostname.toLowerCase();
+    const segments = parsed.pathname.split("/").filter(Boolean);
+    let id = "";
+    if (host === "youtu.be" || host === "www.youtu.be") {
+      id = segments[0] ?? "";
+    } else if (parsed.pathname === "/watch") {
+      id = parsed.searchParams.get("v") ?? "";
+    } else if (["shorts", "embed", "live"].includes(segments[0] ?? "")) {
+      id = segments[1] ?? "";
+    }
+    if (!YOUTUBE_ID.test(id)) {
+      return null;
+    }
+    return `https://www.youtube.com/watch?v=${id}`;
+  } catch {
+    return null;
+  }
+}
+
+async function verifyYouTubeVideo(
+  candidate: TavilyResult
+): Promise<ResearchSource | null> {
+  const videoUrl = canonicalYouTubeUrl(candidate.url);
+  if (!videoUrl) {
+    return null;
+  }
+  try {
+    const oembedUrl = `${YOUTUBE_OEMBED_URL}?url=${encodeURIComponent(videoUrl)}&format=json`;
+    const response = await fetch(oembedUrl, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        "User-Agent": USER_AGENT,
+      },
+      signal: AbortSignal.timeout(OEMBED_TIMEOUT_MS),
+    });
+    if (!response.ok) {
+      return null;
+    }
+    const payload: unknown = await response.json();
+    if (!isRecord(payload)) {
+      return null;
+    }
+    const title = typeof payload.title === "string" ? payload.title.trim() : "";
+    const channel =
+      typeof payload.author_name === "string" ? payload.author_name.trim() : "";
+    if (!(title && channel)) {
+      return null;
+    }
+    const quote =
+      candidate.content.trim().slice(0, MAX_VIDEO_QUOTE_CHARS) ||
+      `Video YouTube oleh ${channel}`;
+    return {
+      url: videoUrl,
+      title: title.slice(0, 300),
+      publisher: channel.slice(0, 160),
+      fetchedAt: nowIso(),
+      quote,
+      kind: "video",
+    };
+  } catch {
+    return null;
+  }
+}
+
+function rankedArticleCandidates(
+  results: TavilyResult[],
+  maxPages: number
+): TavilyResult[] {
+  const byUrl = new Map<string, TavilyResult>();
+  for (const result of results) {
+    if (isYouTubeUrl(result.url)) {
+      continue;
+    }
+    const existing = byUrl.get(result.url);
+    if (!existing || result.score > existing.score) {
+      byUrl.set(result.url, result);
+    }
+  }
+  return [...byUrl.values()]
+    .sort((a, b) => b.score - a.score)
+    .slice(0, maxPages);
+}
+
+function rankedVideoCandidates(
+  videoOutcome: TavilyResult[] | null,
+  articleResults: TavilyResult[]
+): TavilyResult[] {
+  const byCanonical = new Map<string, TavilyResult>();
+  const candidates = [
+    ...(videoOutcome ?? []),
+    ...articleResults.filter((result) => isYouTubeUrl(result.url)),
+  ];
+  for (const candidate of candidates) {
+    const canonical = canonicalYouTubeUrl(candidate.url);
+    if (!canonical) {
+      continue;
+    }
+    const existing = byCanonical.get(canonical);
+    if (!existing || candidate.score > existing.score) {
+      byCanonical.set(canonical, candidate);
+    }
+  }
+  return [...byCanonical.values()].sort((a, b) => b.score - a.score);
+}
+
+async function findVerifiedVideo(
+  candidates: TavilyResult[]
+): Promise<ResearchSource | null> {
+  for (const candidate of candidates) {
+    // biome-ignore lint/performance/noAwaitInLoops: verifikasi oEmbed dicoba berurutan sampai ada video yang valid
+    const verified = await verifyYouTubeVideo(candidate);
+    if (verified) {
+      return verified;
+    }
+  }
+  return null;
 }
 
 /**
@@ -292,7 +464,10 @@ export async function researchTopic(
     };
   }
 
-  const searchOutcomes = await Promise.all(
+  const videoQuery = options.videoQuery
+    ? (normalizeQueries([options.videoQuery], 1)[0] ?? null)
+    : null;
+  const articleOutcomes = await Promise.all(
     queries.map(async (query) => {
       try {
         return await searchTavily(apiKey, query);
@@ -301,30 +476,35 @@ export async function researchTopic(
       }
     })
   );
-
-  const succeeded = searchOutcomes.filter(
+  const videoOutcome = videoQuery
+    ? await searchTavily(apiKey, videoQuery).catch(() => null)
+    : null;
+  const succeeded = articleOutcomes.filter(
     (outcome): outcome is TavilyResult[] => outcome !== null
   );
-  if (succeeded.length === 0) {
+  if (succeeded.length === 0 && videoOutcome === null) {
     return { available: false, queries, reason: "error", sources: [] };
   }
 
-  const byUrl = new Map<string, TavilyResult>();
-  for (const result of succeeded.flat()) {
-    const existing = byUrl.get(result.url);
-    if (!existing || result.score > existing.score) {
-      byUrl.set(result.url, result);
-    }
-  }
-  const ranked = [...byUrl.values()].sort((a, b) => b.score - a.score);
+  const allArticleResults = succeeded.flat();
   const maxPages = Math.max(
     1,
     Math.min(options.maxPages ?? DEFAULT_MAX_PAGES, DEFAULT_MAX_PAGES)
   );
-  const candidates = ranked.slice(0, maxPages);
-  const sources = (
-    await Promise.all(candidates.map(async (candidate) => toSource(candidate)))
+  const articleSources = (
+    await Promise.all(
+      rankedArticleCandidates(allArticleResults, maxPages).map((candidate) =>
+        toSource(candidate)
+      )
+    )
   ).filter((source): source is ResearchSource => source !== null);
+  const videoSource = await findVerifiedVideo(
+    rankedVideoCandidates(videoOutcome, allArticleResults)
+  );
 
-  return { available: true, queries, sources };
+  return {
+    available: true,
+    queries,
+    sources: videoSource ? [...articleSources, videoSource] : articleSources,
+  };
 }

@@ -9,6 +9,7 @@ import {
   nextIntervalDays,
   pickNextConcept,
   REVIEW_INTERVALS,
+  reviewKindForInterval,
   scorePasses,
 } from "../src/worker/lib/review";
 
@@ -33,6 +34,20 @@ describe("interval review bertahap", () => {
   it("nilai di antara interval dibulatkan ke interval lebih tinggi berikutnya", () => {
     expect(nextIntervalDays(4, true)).toBe(7);
     expect(nextIntervalDays(0, true)).toBe(1);
+  });
+
+  it("jenis review bergiliran mengikuti interval: 1/7/30 recall, 3/14/60 application", () => {
+    expect(
+      REVIEW_INTERVALS.map((interval) => reviewKindForInterval(interval))
+    ).toEqual([
+      "recall",
+      "application",
+      "recall",
+      "application",
+      "recall",
+      "application",
+    ]);
+    expect(reviewKindForInterval(5)).toBe("recall");
   });
 
   it("skor 3 dan 4 lulus; skor 1 dan 2 gagal", () => {

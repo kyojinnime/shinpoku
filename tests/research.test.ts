@@ -280,6 +280,142 @@ describe("researchTopic (Tavily opsional)", () => {
     });
   });
 
+  it("mencari video lewat Tavily dan memverifikasi link YouTube via oEmbed", async () => {
+    await configureTavily();
+    const articleUrl = "https://developer.mozilla.org/docs/Generics";
+    const videoUrl = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+    const oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(videoUrl)}&format=json`;
+    const seenBodies: Record<string, unknown>[] = [];
+    const seenUrls: string[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+      const url = resolveUrl(input);
+      seenUrls.push(url);
+      if (url === "https://api.tavily.com/search") {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        seenBodies.push(body);
+        if (String(body.query).toLowerCase().includes("youtube")) {
+          return Promise.resolve(
+            jsonResponse({
+              results: [
+                {
+                  title: "Bukan YouTube",
+                  url: "https://youtube.com.evil.example/watch?v=palsu",
+                  content: "abaikan",
+                  score: 0.99,
+                },
+                {
+                  title: "Video Generics",
+                  url: videoUrl,
+                  content: "Snippet video generics",
+                  score: 0.8,
+                },
+              ],
+            })
+          );
+        }
+        return Promise.resolve(
+          jsonResponse({
+            results: [
+              {
+                title: "MDN Generics",
+                url: articleUrl,
+                content: "MDN snippet",
+                score: 0.9,
+              },
+            ],
+          })
+        );
+      }
+      if (url === articleUrl) {
+        return Promise.resolve(
+          htmlResponse("<html><body><p>Artikel generics.</p></body></html>")
+        );
+      }
+      if (url === oembedUrl) {
+        return Promise.resolve(
+          jsonResponse({
+            title: "Video Generics",
+            author_name: "Channel TS",
+          })
+        );
+      }
+      throw new Error(`fetch tak terduga: ${url}`);
+    });
+
+    const result = await researchTopic(env.DB, env.APP_SECRET, {
+      queries: ["TypeScript Generics tutorial"],
+      maxSearches: 1,
+      maxPages: 3,
+      videoQuery: "TypeScript Generics youtube tutorial",
+    });
+
+    expect(result.available).toBe(true);
+    expect(result.sources).toHaveLength(2);
+    expect(result.sources[0]).toMatchObject({
+      url: articleUrl,
+      kind: "article",
+    });
+    expect(result.sources[1]).toMatchObject({
+      url: videoUrl,
+      kind: "video",
+      title: "Video Generics",
+      publisher: "Channel TS",
+      quote: "Snippet video generics",
+    });
+    expect(seenBodies).toHaveLength(2);
+    expect(seenUrls.some((url) => url === videoUrl)).toBe(false);
+    expect(seenUrls.filter((url) => url === oembedUrl)).toHaveLength(1);
+  });
+
+  it("melewati video YouTube yang gagal diverifikasi oEmbed tanpa menggagalkan riset artikel", async () => {
+    await configureTavily();
+    const articleUrl = "https://developer.mozilla.org/docs/Generics";
+    const videoUrl = "https://youtu.be/dQw4w9WgXcQ";
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+      const url = resolveUrl(input);
+      if (url === "https://api.tavily.com/search") {
+        return Promise.resolve(
+          jsonResponse({
+            results: [
+              {
+                title: "MDN Generics",
+                url: articleUrl,
+                content: "MDN snippet",
+                score: 0.9,
+              },
+              {
+                title: "Video Gagal",
+                url: videoUrl,
+                content: "Snippet video",
+                score: 0.7,
+              },
+            ],
+          })
+        );
+      }
+      if (url === articleUrl) {
+        return Promise.resolve(
+          htmlResponse("<html><body><p>Artikel generics.</p></body></html>")
+        );
+      }
+      if (url.startsWith("https://www.youtube.com/oembed")) {
+        return Promise.resolve(jsonResponse({ error: "not found" }, 404));
+      }
+      throw new Error(`fetch tak terduga: ${url}`);
+    });
+
+    const result = await researchTopic(env.DB, env.APP_SECRET, {
+      queries: ["TypeScript Generics tutorial"],
+      maxSearches: 1,
+      maxPages: 3,
+      videoQuery: "TypeScript Generics youtube tutorial",
+    });
+
+    expect(result.available).toBe(true);
+    expect(result.sources.map((source) => source.url)).toEqual([articleUrl]);
+    expect(result.sources[0]?.kind).toBe("article");
+  });
+
   it("sebagian pencarian gagal tetap memakai hasil yang berhasil", async () => {
     await configureTavily();
     let searchCall = 0;

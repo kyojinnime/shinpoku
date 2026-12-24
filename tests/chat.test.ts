@@ -3,6 +3,7 @@ import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatStreamEvent, RoadmapProposalDto } from "../src/shared/chat";
 import type { ConceptStatus, RoadmapDto } from "../src/shared/roadmap";
+import { encryptSecret } from "../src/worker/lib/crypto";
 import { resetDatabase } from "./reset-db";
 
 const API = "http://example.com/api";
@@ -169,6 +170,15 @@ async function createProvider(): Promise<void> {
     }),
   });
   expect(res.status).toBe(201);
+}
+
+async function configureTavily(): Promise<void> {
+  const encrypted = await encryptSecret("tvly-test-key", env.APP_SECRET);
+  await env.DB.prepare(
+    "INSERT INTO settings (key, value, updated_at) VALUES ('tavily_key_enc', ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"
+  )
+    .bind(encrypted, new Date().toISOString())
+    .run();
 }
 
 interface SeededRoadmap {
@@ -338,6 +348,10 @@ describe("POST /api/chat dasar", () => {
     expect(requestMessages).toHaveLength(11);
     expect(requestMessages[0]?.role).toBe("system");
     expect(requestMessages[0]?.content).toContain("coach belajar Shinpoku");
+    expect(requestMessages[0]?.content).toContain("WAJIB memanggil search_web");
+    expect(requestMessages[0]?.content).toContain(
+      "tidak perlu memanggil search_web"
+    );
     expect(requestMessages[0]?.content).toContain("Ringkasan lama percakapan.");
     expect(requestMessages[0]?.content).toContain("Goal Uji");
     expect(requestMessages[0]?.content).toContain("Konsep Satu");
@@ -388,6 +402,64 @@ describe("POST /api/chat dasar", () => {
     };
     expect(listBody.messages).toHaveLength(16);
     expect(listBody.messages.at(-1)?.content).toBe("Halo dari coach");
+  });
+
+  it("menyisipkan konteks tutor ke system prompt tanpa menyimpannya sebagai pesan", async () => {
+    await createProvider();
+    await seedRoadmap();
+    const calls = mockAiQueues([sseText("Penjelasan tutor kontekstual.")]);
+
+    const res = await SELF.fetch(`${API}/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: "Kenapa jawaban saya kurang?",
+        context: {
+          conceptTitle: "Konsep Satu",
+          lessonSummary: "Ringkasan lesson tentang input dan output.",
+          prompt: "Jelaskan Konsep Satu dengan kata sendiri.",
+          answer: "Jawaban pemilik yang masih goyah.",
+          feedback: "Contoh belum spesifik.",
+        },
+      }),
+    });
+    expect(res.status).toBe(200);
+    expect(deltasText(parseSse(await res.text()))).toBe(
+      "Penjelasan tutor kontekstual."
+    );
+    expect(calls).toHaveLength(1);
+    const [call] = calls;
+    const requestMessages = (call?.body.messages ?? []) as Array<{
+      role: string;
+      content: string;
+    }>;
+    const [system] = requestMessages;
+    expect(system?.role).toBe("system");
+    expect(system?.content).toContain("Konsep Satu");
+    expect(system?.content).toContain(
+      "Ringkasan lesson tentang input dan output."
+    );
+    expect(system?.content).toContain("Jawaban pemilik yang masih goyah.");
+    expect(system?.content).toContain("Contoh belum spesifik.");
+    expect(system?.content).toContain("tidak mengubah status mastery");
+
+    const rows = await env.DB.prepare(
+      "SELECT role, content FROM chat_messages ORDER BY rowid ASC"
+    ).all<{ role: string; content: string }>();
+    expect(rows.results).toEqual([
+      { role: "user", content: "Kenapa jawaban saya kurang?" },
+      { role: "assistant", content: "Penjelasan tutor kontekstual." },
+    ]);
+
+    const invalid = await SELF.fetch(`${API}/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: "Halo",
+        context: { conceptTitle: "Konsep Satu" },
+      }),
+    });
+    expect(invalid.status).toBe(400);
   });
 });
 
@@ -442,6 +514,10 @@ describe("tool calling di chat", () => {
       role: "tool",
       tool_call_id: "call_s",
     });
+    const doneEvent = events.find((event) => event.type === "done") as
+      | { sources?: unknown[] }
+      | undefined;
+    expect(doneEvent?.sources).toEqual([]);
     const toolOutput = JSON.parse(secondMessages[3]?.content ?? "{}") as Record<
       string,
       unknown
@@ -581,6 +657,206 @@ describe("tool calling di chat", () => {
       }
     );
     expect(missing.status).toBe(404);
+  });
+
+  it("menyimpan sumber search_web di pesan jawaban, tidak dari teks AI, dan muncul di riwayat", async () => {
+    await createProvider();
+    await seedRoadmap();
+    await configureTavily();
+    const urlA = "https://developer.mozilla.org/docs/Generics";
+    const urlB = "https://www.typescriptlang.org/docs/handbook/2/generics.html";
+    const streamQueue = [
+      sseToolCall("call_s", "search_web", { query: "typescript generics" }),
+      sseText(
+        "Penjelasan tutor menyebut https://karangan.example/palsu yang tidak boleh jadi sumber."
+      ),
+    ];
+    const aiCalls: Record<string, unknown>[] = [];
+    let tavilyCalls = 0;
+    vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+      const url = resolveUrl(input);
+      if (url.startsWith("https://opencode.ai/")) {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        aiCalls.push(body);
+        if (body.stream) {
+          const next = streamQueue.shift();
+          if (next === undefined) {
+            throw new Error("Tidak ada respons stream mock tersisa");
+          }
+          return Promise.resolve(sseResponse(next));
+        }
+        throw new Error("Panggilan AI non-stream tak terduga");
+      }
+      if (url === "https://api.tavily.com/search") {
+        tavilyCalls += 1;
+        return Promise.resolve(
+          jsonResponse({
+            results: [
+              {
+                title: "MDN Generics",
+                url: urlA,
+                content: "MDN snippet",
+                score: 0.9,
+              },
+              {
+                title: "TS Generics",
+                url: urlB,
+                content: "TS snippet",
+                score: 0.8,
+              },
+              {
+                title: "MDN Duplikat",
+                url: urlA,
+                content: "MDN snippet duplikat",
+                score: 0.5,
+              },
+            ],
+          })
+        );
+      }
+      if (url === urlA || url === urlB) {
+        return Promise.resolve(
+          new Response(`<html><body><p>Isi ${url}</p></body></html>`, {
+            status: 200,
+            headers: { "content-type": "text/html" },
+          })
+        );
+      }
+      throw new Error(`fetch tak terduga: ${url}`);
+    });
+
+    const res = await chatPost("Jelaskan generics TypeScript");
+    expect(res.status).toBe(200);
+    const events = parseSse(await res.text());
+    const done = events.find(
+      (event): event is Extract<ChatStreamEvent, { type: "done" }> =>
+        event.type === "done"
+    );
+    const doneSources = (
+      done as { sources?: Array<{ url: string }> } | undefined
+    )?.sources;
+    expect(doneSources?.map((source) => source.url)).toEqual([urlA, urlB]);
+    expect(aiCalls).toHaveLength(2);
+    expect(tavilyCalls).toBe(1);
+    const firstMessages = aiCalls[0]?.messages as Array<{ content: string }>;
+    expect(firstMessages[0]?.content).toContain("WAJIB memanggil search_web");
+
+    const rows = await env.DB.prepare(
+      "SELECT role, content, sources FROM chat_messages ORDER BY rowid ASC"
+    ).all<{ role: string; content: string; sources: string }>();
+    expect(rows.results).toHaveLength(2);
+    expect(rows.results[0]).toMatchObject({ role: "user", sources: "[]" });
+    expect(rows.results[1]?.role).toBe("assistant");
+    const storedSources = JSON.parse(
+      rows.results[1]?.sources ?? "[]"
+    ) as Array<{
+      kind: string;
+      quote: string;
+      title: string;
+      url: string;
+    }>;
+    expect(storedSources.map((source) => source.url)).toEqual([urlA, urlB]);
+    expect(storedSources[0]).toMatchObject({
+      kind: "article",
+      title: "MDN Generics",
+    });
+    expect(storedSources[0]?.quote).toContain("Isi");
+    expect(
+      storedSources.some((source) => source.url.includes("karangan"))
+    ).toBe(false);
+
+    const list = await SELF.fetch(`${API}/chat/messages`);
+    const listBody = (await list.json()) as {
+      messages: Array<{
+        content: string;
+        role: string;
+        sources: Array<{ url: string; kind: string }>;
+      }>;
+    };
+    const assistant = listBody.messages.find(
+      (message) => message.role === "assistant"
+    );
+    expect(assistant?.sources.map((source) => source.url)).toEqual([
+      urlA,
+      urlB,
+    ]);
+    expect(assistant?.sources[0]?.kind).toBe("article");
+  });
+
+  it("mendedupe dan membatasi jumlah sumber chat lintas panggilan search_web", async () => {
+    await createProvider();
+    await seedRoadmap();
+    await configureTavily();
+    const makeUrl = (name: string) => `https://docs.example.org/${name}`;
+    const urls = ["a", "b", "c", "d", "e", "f"].map(makeUrl);
+    const streamQueue = [
+      sseToolCall("call_1", "search_web", { query: "satu" }),
+      sseToolCall("call_2", "search_web", { query: "dua" }),
+      sseText("Jawaban akhir dengan lima sumber unik."),
+    ];
+    vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+      const url = resolveUrl(input);
+      if (url.startsWith("https://opencode.ai/")) {
+        const next = streamQueue.shift();
+        if (next === undefined) {
+          throw new Error("Tidak ada respons stream mock tersisa");
+        }
+        return Promise.resolve(sseResponse(next));
+      }
+      if (url === "https://api.tavily.com/search") {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        const query = String(body.query);
+        const group = query === "satu" ? urls.slice(0, 3) : urls.slice(3);
+        return Promise.resolve(
+          jsonResponse({
+            results: group.flatMap((sourceUrl, index) => [
+              {
+                title: `Docs ${sourceUrl.split("/").at(-1)}`,
+                url: sourceUrl,
+                content: `Snippet ${index}`,
+                score: 0.9 - index * 0.1,
+              },
+              {
+                title: `Duplikat ${sourceUrl.split("/").at(-1)}`,
+                url: sourceUrl,
+                content: `Snippet duplikat ${index}`,
+                score: 0.4,
+              },
+            ]),
+          })
+        );
+      }
+      if (url.startsWith("https://docs.example.org/")) {
+        return Promise.resolve(
+          new Response(`<html><body><p>Isi ${url}</p></body></html>`, {
+            status: 200,
+            headers: { "content-type": "text/html" },
+          })
+        );
+      }
+      throw new Error(`fetch tak terduga: ${url}`);
+    });
+
+    const res = await chatPost("Jelaskan enam hal teknis");
+    expect(res.status).toBe(200);
+    const events = parseSse(await res.text());
+    const done = events.find(
+      (event): event is Extract<ChatStreamEvent, { type: "done" }> =>
+        event.type === "done"
+    );
+    const doneSources = (
+      done as { sources?: Array<{ url: string }> } | undefined
+    )?.sources;
+    expect(doneSources).toHaveLength(5);
+    expect(new Set(doneSources?.map((source) => source.url)).size).toBe(5);
+    const stored = await env.DB.prepare(
+      "SELECT sources FROM chat_messages WHERE role = 'assistant'"
+    ).first<{ sources: string }>();
+    const storedSources = JSON.parse(stored?.sources ?? "[]") as Array<{
+      url: string;
+    }>;
+    expect(storedSources).toHaveLength(5);
+    expect(new Set(storedSources.map((source) => source.url)).size).toBe(5);
   });
 
   it("tool loop berhenti di 3 langkah tool, lalu panggilan terakhir tanpa tools; search_web dibatasi 2/pesan", async () => {
@@ -728,7 +1004,6 @@ describe("proposal roadmap: add/remove & validasi", () => {
     for (const item of cases) {
       // biome-ignore lint/performance/noAwaitInLoops: tiap kasus butuh id proposal baru sebelum approve berikutnya
       const id = await insertProposal(seeded.roadmapId, item.patch);
-      // biome-ignore lint/performance/noAwaitInLoops: approve dijalankan berurutan agar semua kasus memakai versi roadmap yang sama
       const res = await SELF.fetch(`${API}/roadmap/proposals/${id}/approve`, {
         method: "POST",
       });

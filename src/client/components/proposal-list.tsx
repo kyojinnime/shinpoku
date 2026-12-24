@@ -21,6 +21,9 @@ export function describeOperation(op: RoadmapPatchOperation): string {
   if (op.title !== undefined) {
     changes.push(`judul → "${op.title}"`);
   }
+  if (op.objective !== undefined) {
+    changes.push(`tujuan → "${op.objective}"`);
+  }
   if (op.why !== undefined) {
     changes.push("alasan");
   }

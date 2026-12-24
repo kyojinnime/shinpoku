@@ -37,6 +37,7 @@ interface ProposalRow {
 interface ConceptRow {
   id: string;
   mastery_criteria: string;
+  objective: string;
   position: number;
   status: ConceptStatus;
   title: string;
@@ -44,11 +45,13 @@ interface ConceptRow {
 }
 
 interface WorkConcept {
+  contentChanged: boolean;
   dirty: boolean;
   existing: boolean;
   id: string;
   masteryCriteria: string;
   newPrereqId: string | null;
+  objective: string;
   position: number;
   status: ConceptStatus;
   title: string;
@@ -83,7 +86,9 @@ function toWorkConcept(row: ConceptRow): WorkConcept {
     id: row.id,
     existing: true,
     dirty: false,
+    contentChanged: false,
     title: row.title,
+    objective: row.objective,
     why: row.why,
     masteryCriteria: row.mastery_criteria,
     position: row.position,
@@ -125,18 +130,22 @@ function applyUpdateOp(list: WorkConcept[], op: ProposalOperation): void {
   }
   if (
     op.title === undefined &&
+    op.objective === undefined &&
     op.why === undefined &&
     op.mastery_criteria === undefined
   ) {
     throw new ProposalError(
       "empty_update",
-      "update_concept butuh minimal satu field (title/why/mastery_criteria).",
+      "update_concept butuh minimal satu field (title/objective/why/mastery_criteria).",
       400
     );
   }
   if (op.title !== undefined) {
     assertUniqueTitle(list, op.title, op.concept_id);
     target.title = op.title;
+  }
+  if (op.objective !== undefined) {
+    target.objective = op.objective;
   }
   if (op.why !== undefined) {
     target.why = op.why;
@@ -145,6 +154,7 @@ function applyUpdateOp(list: WorkConcept[], op: ProposalOperation): void {
     target.masteryCriteria = JSON.stringify(op.mastery_criteria);
   }
   target.dirty = true;
+  target.contentChanged = true;
 }
 
 function applyAddOp(list: WorkConcept[], op: ProposalOperation): void {
@@ -174,7 +184,9 @@ function applyAddOp(list: WorkConcept[], op: ProposalOperation): void {
     id: newId(),
     existing: false,
     dirty: true,
+    contentChanged: true,
     title: op.title,
+    objective: op.objective ?? "",
     why: op.why,
     masteryCriteria: JSON.stringify(op.mastery_criteria),
     position: insertIndex + 1,
@@ -218,10 +230,11 @@ function createStatements(
         statements.push(
           db
             .prepare(
-              "UPDATE concepts SET title = ?, why = ?, mastery_criteria = ?, position = ? WHERE id = ?"
+              "UPDATE concepts SET title = ?, objective = ?, why = ?, mastery_criteria = ?, position = ? WHERE id = ?"
             )
             .bind(
               concept.title,
+              concept.objective,
               concept.why,
               concept.masteryCriteria,
               concept.position,
@@ -229,17 +242,30 @@ function createStatements(
             )
         );
       }
+      if (concept.contentChanged) {
+        statements.push(
+          db
+            .prepare("DELETE FROM concept_lessons WHERE concept_id = ?")
+            .bind(concept.id),
+          db
+            .prepare(
+              "UPDATE concepts SET teach_back_passed = 0, lesson_variant = 0 WHERE id = ?"
+            )
+            .bind(concept.id)
+        );
+      }
       continue;
     }
     statements.push(
       db
         .prepare(
-          "INSERT INTO concepts (id, roadmap_id, title, why, mastery_criteria, position, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+          "INSERT INTO concepts (id, roadmap_id, title, objective, why, mastery_criteria, position, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
         )
         .bind(
           concept.id,
           roadmapId,
           concept.title,
+          concept.objective,
           concept.why,
           concept.masteryCriteria,
           concept.position,

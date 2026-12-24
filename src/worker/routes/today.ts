@@ -2,14 +2,19 @@ import type { Context } from "hono";
 import { Hono } from "hono";
 import type { AppEnv } from "../env";
 import {
+  applicationAnswerSchema,
+  quickCheckAnswerSchema,
   recallAnswerSchema,
   selfCheckSchema,
   teachBackAnswerSchema,
 } from "../lib/schemas";
 import {
   getToday,
+  getTodayLesson,
   SessionError,
   selfCheck,
+  submitApplication,
+  submitQuickCheck,
   submitRecall,
   submitTeachBack,
 } from "../services/session";
@@ -46,6 +51,28 @@ todayRoutes.get("/", async (c) => {
   }
 });
 
+todayRoutes.get("/lesson", async (c) => {
+  try {
+    return c.json(await getTodayLesson(c.env));
+  } catch (error) {
+    return handleError(c, error);
+  }
+});
+
+todayRoutes.post("/quick-check", async (c) => {
+  try {
+    const parsed = quickCheckAnswerSchema.safeParse(await readJson(c));
+    if (!parsed.success) {
+      return jsonError(c, 400, "validation_error", "Input tidak valid", {
+        issues: parsed.error.issues,
+      });
+    }
+    return c.json(await submitQuickCheck(c.env, parsed.data));
+  } catch (error) {
+    return handleError(c, error);
+  }
+});
+
 todayRoutes.post("/recall", async (c) => {
   try {
     const parsed = recallAnswerSchema.safeParse(await readJson(c));
@@ -69,6 +96,20 @@ todayRoutes.post("/teach-back", async (c) => {
       });
     }
     return c.json(await submitTeachBack(c.env, parsed.data));
+  } catch (error) {
+    return handleError(c, error);
+  }
+});
+
+todayRoutes.post("/application", async (c) => {
+  try {
+    const parsed = applicationAnswerSchema.safeParse(await readJson(c));
+    if (!parsed.success) {
+      return jsonError(c, 400, "validation_error", "Input tidak valid", {
+        issues: parsed.error.issues,
+      });
+    }
+    return c.json(await submitApplication(c.env, parsed.data));
   } catch (error) {
     return handleError(c, error);
   }

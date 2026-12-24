@@ -31,6 +31,7 @@ export function formatDate(iso: string | null): string {
 
 export const PURPOSE_LABELS: Record<UsagePurpose, string> = {
   roadmap: "Roadmap",
+  lesson: "Mini-lesson",
   session: "Sesi",
   feedback: "Umpan balik",
   chat: "Chat",

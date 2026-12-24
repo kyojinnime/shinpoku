@@ -2,13 +2,72 @@ import { SELF } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ConceptStatus } from "../src/shared/roadmap";
-import type { AnswerResultDto, TodayResponse } from "../src/shared/session";
+import type {
+  AnswerResultDto,
+  QuickCheckResultDto,
+  TodayLessonDto,
+  TodayResponse,
+} from "../src/shared/session";
 import { addDaysToLocalDate } from "../src/worker/lib/review";
 import { toLocalDateString } from "../src/worker/services/budget";
 import { resetDatabase } from "./reset-db";
 
 const API = "http://example.com/api";
 const TZ = "Asia/Jakarta";
+
+const LESSON = {
+  objective: "Menjelaskan konsep satu dan menerapkannya pada contoh.",
+  explanation:
+    "Konsep satu adalah dasar yang menghubungkan input dengan hasil yang bisa diperiksa.",
+  worked_example: {
+    title: "Contoh benar konsep satu",
+    steps: [
+      "Tentukan input yang diberikan.",
+      "Jalankan langkah konsep satu secara berurutan.",
+      "Periksa output terhadap tujuan.",
+    ],
+    code: "const hasil = satu(input);",
+    output: "output yang sesuai",
+  },
+  common_mistakes: [
+    {
+      mistake: "Melewati langkah kedua",
+      correction: "Selalu jalankan langkah kedua sebelum memeriksa output.",
+    },
+  ],
+  warmup_prediction: null,
+  quick_check: [
+    {
+      question: "Apa langkah pertama konsep satu?",
+      options: ["Menentukan input", "Menghapus output", "Melewati proses"],
+      correct_index: 0,
+      explanation: "Langkah pertama adalah menentukan input yang diberikan.",
+    },
+  ],
+  teach_back_prompt: "Jelaskan konsep satu dengan kata-katamu sendiri.",
+  teach_back_rubric: [
+    "Menyebut input dan output",
+    "Menjelaskan urutan langkah",
+  ],
+  application_task: {
+    prompt: "Terapkan konsep satu pada kasus baru dan jelaskan langkahnya.",
+    rubric: ["Menentukan input", "Memeriksa output"],
+    reference_answer: "Tentukan input, jalankan langkah, lalu periksa output.",
+  },
+  review_application_prompt:
+    "Terapkan konsep satu pada situasi berbeda dan jelaskan alasan tiap langkah.",
+  sources: [],
+};
+
+const RECAP_TASK = {
+  recap:
+    "Ringkasan baru: ingat input, langkah utama, dan pemeriksaan output konsep satu.",
+  application_task: {
+    prompt: "Tugas aplikasi baru: terapkan konsep satu pada kasus lain.",
+    rubric: ["Menentukan input baru", "Memeriksa output baru"],
+    reference_answer: "Gunakan langkah konsep satu pada kasus baru.",
+  },
+};
 
 beforeEach(resetDatabase);
 
@@ -36,13 +95,27 @@ function chatCompletion(text: string): Response {
 
 function gradeJson(
   score: number,
-  feedback: string,
-  referenceAnswer: string
+  overrides: Partial<{
+    explanation: string;
+    next_step: string;
+    reference_answer: string;
+    what_right: string;
+    what_wrong: string;
+  }> = {}
 ): string {
   return JSON.stringify({
     score,
-    feedback,
-    reference_answer: referenceAnswer,
+    what_right: overrides.what_right ?? "Kamu sudah menyebut inti konsep.",
+    what_wrong: overrides.what_wrong ?? "Contoh masih kurang spesifik.",
+    explanation:
+      overrides.explanation ??
+      "Konsep satu menghubungkan input dengan output yang diperiksa.",
+    reference_answer:
+      overrides.reference_answer ??
+      "Tentukan input, jalankan langkah, periksa output.",
+    next_step:
+      overrides.next_step ??
+      "Jelaskan ulang dari sudut contoh nyata yang berbeda.",
   });
 }
 
@@ -126,11 +199,12 @@ async function seedRoadmap(
   for (const [index, conceptId] of conceptIds.entries()) {
     statements.push(
       env.DB.prepare(
-        "INSERT INTO concepts (id, roadmap_id, title, why, mastery_criteria, position, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+        "INSERT INTO concepts (id, roadmap_id, title, objective, why, mastery_criteria, position, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
       ).bind(
         conceptId,
         roadmapId,
         titles[index] ?? `Konsep ${index + 1}`,
+        `Tujuan terukur konsep ${index + 1}.`,
         `Alasan konsep ${index + 1} penting.`,
         JSON.stringify(criteria[index] ?? ["Kriteria umum"]),
         index + 1,
@@ -138,8 +212,7 @@ async function seedRoadmap(
         now
       )
     );
-    const [firstConceptId] = conceptIds;
-    if (index > 0 && firstConceptId) {
+    if (index > 0) {
       const previous = conceptIds[index - 1];
       if (previous) {
         statements.push(
@@ -158,6 +231,7 @@ interface InsertReviewInput {
   conceptId: string;
   dueAt: string;
   intervalDays?: number;
+  kind?: "recall" | "application";
   lapses?: number;
   prompt: string;
   referenceAnswer?: string;
@@ -169,7 +243,7 @@ async function insertReviewItem(input: InsertReviewInput): Promise<string> {
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
   await env.DB.prepare(
-    "INSERT INTO review_items (id, concept_id, prompt, rubric, reference_answer, due_at, interval_days, reps, lapses, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    "INSERT INTO review_items (id, concept_id, prompt, rubric, reference_answer, due_at, interval_days, reps, lapses, kind, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
   )
     .bind(
       id,
@@ -181,11 +255,29 @@ async function insertReviewItem(input: InsertReviewInput): Promise<string> {
       input.intervalDays ?? 1,
       input.reps ?? 0,
       input.lapses ?? 0,
+      input.kind ?? "recall",
       now,
       now
     )
     .run();
   return id;
+}
+
+async function insertCachedLesson(conceptId: string): Promise<void> {
+  const now = new Date().toISOString();
+  await env.DB.prepare(
+    "INSERT INTO concept_lessons (concept_id, content, is_fallback, needs_regeneration, variant, created_at, updated_at) VALUES (?, ?, 0, 0, 0, ?, ?)"
+  )
+    .bind(conceptId, JSON.stringify(LESSON), now, now)
+    .run();
+}
+
+async function rollSessionsBack(goalId: string): Promise<void> {
+  await env.DB.prepare(
+    "UPDATE sessions SET local_date = '2000-01-01', status = 'completed' WHERE goal_id = ?"
+  )
+    .bind(goalId)
+    .run();
 }
 
 function getToday() {
@@ -196,6 +288,12 @@ async function fetchToday(): Promise<TodayResponse> {
   const res = await getToday();
   expect(res.status).toBe(200);
   return (await res.json()) as TodayResponse;
+}
+
+async function fetchLesson(): Promise<TodayLessonDto> {
+  const res = await SELF.fetch(`${API}/today/lesson`);
+  expect(res.status).toBe(200);
+  return (await res.json()) as TodayLessonDto;
 }
 
 function postJson(path: string, body: unknown) {
@@ -211,8 +309,14 @@ async function postResults(
   body: unknown
 ): Promise<AnswerResultDto> {
   const res = await postJson(path, body);
-  expect(res.status).toBe(200);
+  expect(res.status, await res.clone().text()).toBe(200);
   return (await res.json()) as AnswerResultDto;
+}
+
+function postQuickCheck(body: unknown): Promise<QuickCheckResultDto> {
+  return postResults("quick-check", body).then(
+    (value) => value as unknown as QuickCheckResultDto
+  );
 }
 
 describe("GET /api/today & sesi lazy", () => {
@@ -224,7 +328,7 @@ describe("GET /api/today & sesi lazy", () => {
     );
   });
 
-  it("membuat sesi lazy sekali, menginterleave review due, dan memilih konsep berikutnya", async () => {
+  it("membuat sesi lazy, menginterleave review due berjenis, dan memilih konsep berikutnya", async () => {
     const seeded = await seedRoadmap();
     const today = todayLocal();
     const [c1, c2] = seeded.conceptIds;
@@ -236,16 +340,19 @@ describe("GET /api/today & sesi lazy", () => {
       conceptId: c1,
       dueAt: addDaysToLocalDate(today, -2),
       prompt: "A1",
+      kind: "recall",
     });
     const a2 = await insertReviewItem({
       conceptId: c1,
       dueAt: today,
       prompt: "A2",
+      kind: "recall",
     });
     const b1 = await insertReviewItem({
       conceptId: c2,
       dueAt: today,
       prompt: "B1",
+      kind: "application",
     });
     await insertReviewItem({
       conceptId: c1,
@@ -263,20 +370,18 @@ describe("GET /api/today & sesi lazy", () => {
       b1,
       a2,
     ]);
-    expect(first.session.recall.map((item) => item.conceptTitle)).toEqual([
-      "Konsep Satu",
-      "Konsep Dua",
-      "Konsep Satu",
+    expect(first.session.recall.map((item) => item.kind)).toEqual([
+      "recall",
+      "application",
+      "recall",
     ]);
     expect(first.session.concept).toMatchObject({
       id: c1,
       title: "Konsep Satu",
+      objective: "Tujuan terukur konsep 1.",
       status: "learning",
     });
-    expect(first.session.concept?.masteryCriteria).toEqual([
-      "Menjelaskan konsep satu",
-      "Memberi contoh satu",
-    ]);
+    expect(first.session.conceptStage).toBe("lesson");
     expect(first.session.teachBackPrompt).toContain("Konsep Satu");
     expect(first.session.teachBackPrompt).toContain("Menjelaskan konsep satu");
 
@@ -295,8 +400,8 @@ describe("GET /api/today & sesi lazy", () => {
   });
 });
 
-describe("alur penilaian AI: recall → teach-back", () => {
-  it("recall dan teach-back dinilai AI, jadwal review diperbarui, konsep berikutnya terbuka", async () => {
+describe("belajar dulu, baru diuji: quick check → teach-back → aplikasi", () => {
+  it("quick check tanpa skor, teach-back/application dengan retry, mastery hanya setelah dua gerbang lulus", async () => {
     await createProvider();
     const seeded = await seedRoadmap();
     const today = todayLocal();
@@ -305,108 +410,127 @@ describe("alur penilaian AI: recall → teach-back", () => {
       expect.unreachable();
       return;
     }
-    const reviewId = await insertReviewItem({
-      conceptId: c1,
-      dueAt: today,
-      prompt: "Apa itu Konsep Satu?",
-      rubric: "Sebutkan definisi konsep satu",
-      referenceAnswer: "Konsep satu adalah dasar.",
-    });
     const calls = mockAiResponses([
-      gradeJson(4, "Jawabanmu tepat dan lengkap.", "Konsep satu adalah dasar."),
-      gradeJson(
-        3,
-        "Cukup jelas, tambahkan contoh konkret.",
-        "Contoh acuan teach-back."
-      ),
+      JSON.stringify(LESSON),
+      gradeJson(2, {
+        explanation: "Re-teach sudut berbeda: mulai dari contoh output salah.",
+        next_step: "Jelaskan ulang memakai analogi mesin input→proses→output.",
+      }),
+      gradeJson(3),
+      gradeJson(2),
+      gradeJson(4),
     ]);
 
     const todayData = await fetchToday();
-    expect(todayData.session.recall).toHaveLength(1);
-    expect(todayData.session.concept?.title).toBe("Konsep Satu");
+    expect(todayData.session.conceptStage).toBe("lesson");
 
-    const recall = await postResults("recall", {
-      reviewItemId: reviewId,
-      answer: "Konsep satu adalah dasar dari segalanya.",
+    const lesson = await fetchLesson();
+    expect(lesson.mode).toBe("full");
+    expect(lesson.lesson.workedExample.code).toContain("satu(input)");
+    expect(lesson.lesson.commonMistakes).toHaveLength(1);
+    expect(lesson.lesson.quickCheck).toHaveLength(1);
+    expect(lesson.lesson.quickCheck[0]).not.toHaveProperty("correct_index");
+
+    const wrongQuick = await postQuickCheck({
+      questionIndex: 0,
+      optionIndex: 1,
     });
-    expect(recall).toMatchObject({
-      status: "graded",
-      kind: "recall",
-      score: 4,
-      passed: true,
-      feedback: "Jawabanmu tepat dan lengkap.",
-      referenceAnswer: "Konsep satu adalah dasar.",
-      schedule: {
-        intervalDays: 3,
-        dueAt: addDaysToLocalDate(today, 3),
-      },
+    expect(wrongQuick).toEqual({
+      correct: false,
+      correctIndex: 0,
+      explanation: "Langkah pertama adalah menentukan input yang diberikan.",
+    });
+    const rightQuick = await postQuickCheck({
+      questionIndex: 0,
+      optionIndex: 0,
+    });
+    expect(rightQuick.correct).toBe(true);
+    const answerRowsAfterQuick = await env.DB.prepare(
+      "SELECT COUNT(*) AS total FROM session_answers"
+    ).first<{ total: number }>();
+    expect(answerRowsAfterQuick?.total).toBe(0);
+
+    const teachFail = await postResults("teach-back", {
+      answer: "Konsep satu itu proses.",
+    });
+    expect(teachFail).toMatchObject({
+      kind: "teach_back",
+      score: 2,
+      passed: false,
+      retryAllowed: true,
       sessionCompleted: false,
+      conceptStatus: "learning",
+      attemptsUsed: 1,
+      maxAttempts: 2,
     });
-
-    const reviewRow = await env.DB.prepare(
-      "SELECT interval_days, due_at, reps, lapses, last_score, last_result FROM review_items WHERE id = ?"
-    )
-      .bind(reviewId)
-      .first<Record<string, unknown>>();
-    expect(reviewRow).toEqual({
-      interval_days: 3,
-      due_at: addDaysToLocalDate(today, 3),
-      reps: 1,
-      lapses: 0,
-      last_score: 4,
-      last_result: "pass",
+    expect(teachFail.feedbackDetail).toMatchObject({
+      whatRight: "Kamu sudah menyebut inti konsep.",
+      whatWrong: "Contoh masih kurang spesifik.",
+      explanation: "Re-teach sudut berbeda: mulai dari contoh output salah.",
+      nextStep: "Jelaskan ulang memakai analogi mesin input→proses→output.",
     });
-
-    expect(calls).toHaveLength(1);
-    const [firstCall] = calls;
-    const firstMessages = firstCall
-      ? (firstCall.body.messages as Array<{ content: string }>)
-      : [];
-    const firstPrompt = firstMessages[1]?.content;
-    expect(firstPrompt).toContain("RECALL");
-    expect(firstPrompt).toContain("Apa itu Konsep Satu?");
-    expect(firstPrompt).toContain("Sebutkan definisi konsep satu");
-    expect(firstPrompt).toContain("Konsep satu adalah dasar dari segalanya.");
-
-    const duplicateRecall = await postJson("recall", {
-      reviewItemId: reviewId,
-      answer: "Jawaban kedua.",
-    });
-    expect(duplicateRecall.status).toBe(409);
     expect(
-      ((await duplicateRecall.json()) as { error: { code: string } }).error.code
-    ).toBe("already_answered");
+      (
+        await env.DB.prepare(
+          "SELECT COUNT(*) AS total FROM review_items"
+        ).first<{ total: number }>()
+      )?.total
+    ).toBe(0);
 
-    const teachBack = await postResults("teach-back", {
-      answer: "Konsep satu adalah fondasi; contohnya X.",
+    const teachPass = await postResults("teach-back", {
+      answer: "Konsep satu menghubungkan input ke output lewat langkah kedua.",
     });
-    expect(teachBack).toMatchObject({
-      status: "graded",
+    expect(teachPass).toMatchObject({
       kind: "teach_back",
       score: 3,
       passed: true,
-      conceptStatus: "mastered",
-      feedback: "Cukup jelas, tambahkan contoh konkret.",
-      referenceAnswer: "Contoh acuan teach-back.",
-      schedule: { intervalDays: 1, dueAt: addDaysToLocalDate(today, 1) },
-      sessionCompleted: true,
+      retryAllowed: false,
+      sessionCompleted: false,
+      conceptStatus: "learning",
+      attemptsUsed: 2,
     });
+    const afterTeach = await env.DB.prepare(
+      "SELECT status, teach_back_passed FROM concepts WHERE id = ?"
+    )
+      .bind(c1)
+      .first<{ status: string; teach_back_passed: number }>();
+    expect(afterTeach).toEqual({ status: "learning", teach_back_passed: 1 });
+    expect((await fetchToday()).session.conceptStage).toBe("application");
 
-    const savedAnswers = await env.DB.prepare(
-      "SELECT kind, answer, score, passed, feedback FROM session_answers ORDER BY created_at ASC"
-    ).all<Record<string, unknown>>();
-    expect(savedAnswers.results).toHaveLength(2);
-    expect(savedAnswers.results[0]).toMatchObject({
-      kind: "recall",
-      answer: "Konsep satu adalah dasar dari segalanya.",
-      score: 4,
-      passed: 1,
+    const appFail = await postResults("application", {
+      answer: "Saya terapkan konsep satu.",
     });
-    expect(savedAnswers.results[1]).toMatchObject({
-      kind: "teach_back",
-      answer: "Konsep satu adalah fondasi; contohnya X.",
-      score: 3,
-      passed: 1,
+    expect(appFail).toMatchObject({
+      kind: "application",
+      score: 2,
+      passed: false,
+      retryAllowed: true,
+      sessionCompleted: false,
+      conceptStatus: "learning",
+      attemptsUsed: 1,
+      maxAttempts: 2,
+    });
+    expect(
+      (
+        await env.DB.prepare("SELECT status FROM concepts WHERE id = ?")
+          .bind(c1)
+          .first<{ status: string }>()
+      )?.status
+    ).toBe("learning");
+
+    const appPass = await postResults("application", {
+      answer: "Input X diproses dengan langkah konsep satu menjadi output Y.",
+    });
+    expect(appPass).toMatchObject({
+      kind: "application",
+      score: 4,
+      passed: true,
+      retryAllowed: false,
+      sessionCompleted: true,
+      conceptStatus: "mastered",
+      schedule: { intervalDays: 1, dueAt: addDaysToLocalDate(today, 1) },
+      attemptsUsed: 2,
+      maxAttempts: 2,
     });
 
     const concepts = await env.DB.prepare(
@@ -418,105 +542,144 @@ describe("alur penilaian AI: recall → teach-back", () => {
       { id: c3, status: "locked" },
     ]);
 
-    const allReviewItems = await env.DB.prepare(
-      "SELECT concept_id, due_at, interval_days, reps, lapses, last_score, last_result, rubric, reference_answer FROM review_items ORDER BY created_at ASC"
+    const reviewItems = await env.DB.prepare(
+      "SELECT concept_id, kind, due_at, interval_days, reps, lapses, last_score, last_result, prompt, rubric, reference_answer FROM review_items"
     ).all<Record<string, unknown>>();
-    expect(allReviewItems.results).toHaveLength(2);
-    expect(allReviewItems.results[1]).toMatchObject({
-      concept_id: c1,
-      due_at: addDaysToLocalDate(today, 1),
-      interval_days: 1,
-      reps: 1,
-      lapses: 0,
-      last_score: 3,
-      last_result: "pass",
-      rubric: "Menjelaskan konsep satu; Memberi contoh satu",
-      reference_answer: "Contoh acuan teach-back.",
-    });
-
-    const sessionRow = await env.DB.prepare(
-      "SELECT status, completed_at FROM sessions"
-    ).first<{ status: string; completed_at: string | null }>();
-    expect(sessionRow?.status).toBe("completed");
-    expect(sessionRow?.completed_at).not.toBeNull();
-
-    const usage = await env.DB.prepare(
-      "SELECT purpose, tokens_in, tokens_out, cost_micros FROM usage_records ORDER BY created_at ASC"
-    ).all<Record<string, unknown>>();
-    expect(usage.results).toHaveLength(2);
-    expect(usage.results[0]).toMatchObject({
-      purpose: "feedback",
-      tokens_in: 500,
-      tokens_out: 100,
-      cost_micros: 700, // 500 * 1 + 100 * 2
-    });
-    const [, secondCall] = calls;
-    const secondMessages = secondCall
-      ? (secondCall.body.messages as Array<{ content: string }>)
-      : [];
-    expect(secondMessages[1]?.content).toContain("TEACH-BACK");
-
-    const afterDone = await fetchToday();
-    expect(afterDone.session.status).toBe("completed");
-    expect(afterDone.session.recall).toEqual([]);
-    expect(afterDone.session.concept).toBeNull();
-    expect(afterDone.progress).toEqual({ mastered: 1, total: 3 });
-
-    const afterComplete = await postJson("recall", {
-      reviewItemId: reviewId,
-      answer: "Terlambat.",
-    });
-    expect(afterComplete.status).toBe(409);
-    expect(
-      ((await afterComplete.json()) as { error: { code: string } }).error.code
-    ).toBe("session_completed");
-  });
-
-  it("teach-back gagal: konsep tetap learning, tanpa review item baru, sesi tetap selesai", async () => {
-    await createProvider();
-    const seeded = await seedRoadmap();
-    const [c1, c2, c3] = seeded.conceptIds;
-    if (!(c1 && c2 && c3)) {
-      expect.unreachable();
-      return;
-    }
-    mockAiResponses([
-      gradeJson(2, "Belum tepat, inti konsepnya terlewat.", "Acuan singkat."),
+    expect(reviewItems.results).toEqual([
+      {
+        concept_id: c1,
+        kind: "recall",
+        due_at: addDaysToLocalDate(today, 1),
+        interval_days: 1,
+        reps: 0,
+        lapses: 0,
+        last_score: null,
+        last_result: null,
+        prompt: LESSON.teach_back_prompt,
+        rubric: LESSON.teach_back_rubric.join("; "),
+        reference_answer: "",
+      },
     ]);
 
-    await fetchToday();
-    const result = await postResults("teach-back", {
-      answer: "Jawaban yang masih kurang.",
-    });
-    expect(result).toMatchObject({
-      status: "graded",
-      kind: "teach_back",
-      score: 2,
-      passed: false,
-      conceptStatus: "learning",
-      schedule: null,
-      sessionCompleted: true,
-    });
-
-    const concepts = await env.DB.prepare(
-      "SELECT id, status FROM concepts ORDER BY position ASC"
-    ).all<{ id: string; status: string }>();
-    expect(concepts.results).toEqual([
-      { id: c1, status: "learning" },
-      { id: c2, status: "locked" },
-      { id: c3, status: "locked" },
-    ]);
-    const reviewCount = await env.DB.prepare(
-      "SELECT COUNT(*) AS total FROM review_items"
-    ).first<{ total: number }>();
-    expect(reviewCount?.total).toBe(0);
     const session = await env.DB.prepare("SELECT status FROM sessions").first<{
       status: string;
     }>();
     expect(session?.status).toBe("completed");
+    const usage = await env.DB.prepare(
+      "SELECT purpose, COUNT(*) AS total FROM usage_records GROUP BY purpose ORDER BY purpose"
+    ).all<{ purpose: string; total: number }>();
+    expect(
+      usage.results.map((row) => ({ ...row, total: Number(row.total) }))
+    ).toEqual([
+      { purpose: "feedback", total: 4 },
+      { purpose: "lesson", total: 1 },
+    ]);
+    expect(calls).toHaveLength(5);
+    const feedbackRow = await env.DB.prepare(
+      "SELECT feedback_detail FROM session_answers WHERE kind = 'application' AND passed = 1"
+    ).first<{ feedback_detail: string }>();
+    expect(JSON.parse(feedbackRow?.feedback_detail ?? "{}")).toMatchObject({
+      explanation:
+        "Konsep satu menghubungkan input dengan output yang diperiksa.",
+      nextStep: "Jelaskan ulang dari sudut contoh nyata yang berbeda.",
+    });
+
+    const afterDone = await fetchToday();
+    expect(afterDone.session.status).toBe("completed");
+    expect(afterDone.session.conceptStage).toBeNull();
+    expect(afterDone.progress).toEqual({ mastered: 1, total: 3 });
   });
 
-  it("output penilaian tidak valid di-retry sekali lalu berhasil (2 call, 2 usage)", async () => {
+  it("teach-back gagal dua kali: sesi selesai, learning, besok lesson varian sudut baru", async () => {
+    await createProvider();
+    const seeded = await seedRoadmap();
+    const [c1] = seeded.conceptIds;
+    if (!c1) {
+      expect.unreachable();
+      return;
+    }
+    const calls = mockAiResponses([
+      JSON.stringify(LESSON),
+      gradeJson(2),
+      gradeJson(1),
+      JSON.stringify({
+        ...LESSON,
+        explanation: `${LESSON.explanation} Versi sudut baru dengan analogi berbeda.`,
+      }),
+    ]);
+
+    await fetchToday();
+    await fetchLesson();
+    const firstFail = await postResults("teach-back", {
+      answer: "Percobaan satu.",
+    });
+    expect(firstFail.retryAllowed).toBe(true);
+    const secondFail = await postResults("teach-back", {
+      answer: "Percobaan dua.",
+    });
+    expect(secondFail).toMatchObject({
+      passed: false,
+      retryAllowed: false,
+      sessionCompleted: true,
+      conceptStatus: "learning",
+      attemptsUsed: 2,
+    });
+    const concept = await env.DB.prepare(
+      "SELECT status, teach_back_passed, lesson_variant FROM concepts WHERE id = ?"
+    )
+      .bind(c1)
+      .first<Record<string, unknown>>();
+    expect(concept).toEqual({
+      status: "learning",
+      teach_back_passed: 0,
+      lesson_variant: 1,
+    });
+    const lessonRow = await env.DB.prepare(
+      "SELECT needs_regeneration, variant FROM concept_lessons WHERE concept_id = ?"
+    )
+      .bind(c1)
+      .first<Record<string, unknown>>();
+    expect(lessonRow).toEqual({ needs_regeneration: 1, variant: 0 });
+    expect(
+      (
+        await env.DB.prepare(
+          "SELECT COUNT(*) AS total FROM review_items"
+        ).first<{ total: number }>()
+      )?.total
+    ).toBe(0);
+    expect(
+      (
+        await env.DB.prepare("SELECT status FROM sessions").first<{
+          status: string;
+        }>()
+      )?.status
+    ).toBe("completed");
+
+    await rollSessionsBack(seeded.goalId);
+    const nextDay = await fetchToday();
+    expect(nextDay.session.conceptStage).toBe("lesson");
+    const nextLesson = await fetchLesson();
+    expect(nextLesson.mode).toBe("full");
+    expect(nextLesson.lesson.isFallback).toBe(false);
+    expect(nextLesson.lesson.explanation).toContain("sudut baru");
+    expect(calls.at(-1)?.body.messages).toBeDefined();
+    const lastCall = calls.at(-1);
+    const regenerationMessages = (lastCall?.body.messages ?? []) as Array<{
+      content: string;
+    }>;
+    const [, regenerationMessage] = regenerationMessages;
+    expect(regenerationMessage?.content).toContain(
+      "variasi sudut penjelasan ke-2"
+    );
+    const regenerated = await env.DB.prepare(
+      "SELECT needs_regeneration, variant FROM concept_lessons WHERE concept_id = ?"
+    )
+      .bind(c1)
+      .first<Record<string, unknown>>();
+    expect(regenerated).toEqual({ needs_regeneration: 0, variant: 1 });
+  });
+
+  it("hanya aplikasi gagal: bukti teach-back disimpan; besok ringkasan + tugas baru, berulang sampai lulus", async () => {
     await createProvider();
     const seeded = await seedRoadmap();
     const today = todayLocal();
@@ -525,38 +688,258 @@ describe("alur penilaian AI: recall → teach-back", () => {
       expect.unreachable();
       return;
     }
-    const reviewId = await insertReviewItem({
-      conceptId: c1,
-      dueAt: today,
-      prompt: "Pertanyaan uji",
-    });
     const calls = mockAiResponses([
-      "bukan json",
-      gradeJson(4, "Tepat sekali.", "Acuan."),
+      JSON.stringify(LESSON),
+      gradeJson(3),
+      gradeJson(2),
+      gradeJson(2),
+      JSON.stringify(RECAP_TASK),
+      gradeJson(4),
     ]);
 
     await fetchToday();
-    const result = await postResults("recall", {
-      reviewItemId: reviewId,
-      answer: "Jawaban benar.",
+    await fetchLesson();
+    expect(
+      (await postResults("teach-back", { answer: "Teach-back lulus." })).passed
+    ).toBe(true);
+    expect(
+      (await postResults("application", { answer: "Aplikasi gagal satu." }))
+        .retryAllowed
+    ).toBe(true);
+    const appSecondFail = await postResults("application", {
+      answer: "Aplikasi gagal dua.",
     });
-    expect(result.status).toBe("graded");
-    expect(result.score).toBe(4);
-    expect(calls).toHaveLength(2);
-    const retryMessages = calls[1]?.body.messages as Array<{ content: string }>;
-    expect(retryMessages.at(-1)?.content).toContain("tidak valid");
+    expect(appSecondFail).toMatchObject({
+      passed: false,
+      sessionCompleted: true,
+      conceptStatus: "learning",
+      retryAllowed: false,
+    });
+    const conceptAfterFail = await env.DB.prepare(
+      "SELECT status, teach_back_passed FROM concepts WHERE id = ?"
+    )
+      .bind(c1)
+      .first<Record<string, unknown>>();
+    expect(conceptAfterFail).toEqual({
+      status: "learning",
+      teach_back_passed: 1,
+    });
+    expect(
+      (
+        await env.DB.prepare(
+          "SELECT COUNT(*) AS total FROM review_items"
+        ).first<{ total: number }>()
+      )?.total
+    ).toBe(0);
 
-    const usageCount = await env.DB.prepare(
-      "SELECT COUNT(*) AS total FROM usage_records WHERE purpose = 'feedback'"
-    ).first<{ total: number }>();
-    expect(usageCount?.total).toBe(2);
+    await rollSessionsBack(seeded.goalId);
+    const nextDay = await fetchToday();
+    expect(nextDay.session.conceptStage).toBe("application_only");
+    const lesson = await fetchLesson();
+    expect(lesson.mode).toBe("application_only");
+    expect(lesson.recap).toContain("Ringkasan baru");
+    expect(lesson.applicationTask.prompt).toContain("Tugas aplikasi baru");
+    expect(lesson.applicationTask.prompt).not.toBe(
+      LESSON.application_task.prompt
+    );
+    expect(calls).toHaveLength(5);
+    const sessionContent = await env.DB.prepare(
+      "SELECT content FROM sessions WHERE local_date = ?"
+    )
+      .bind(today)
+      .first<{ content: string }>();
+    expect(sessionContent?.content).toContain("Tugas aplikasi baru");
+
+    const finalPass = await postResults("application", {
+      answer: "Menerapkan tugas aplikasi baru dengan benar.",
+    });
+    expect(finalPass).toMatchObject({
+      passed: true,
+      sessionCompleted: true,
+      conceptStatus: "mastered",
+      schedule: { intervalDays: 1, dueAt: addDaysToLocalDate(today, 1) },
+    });
+    const review = await env.DB.prepare(
+      "SELECT kind, interval_days, due_at FROM review_items WHERE concept_id = ?"
+    )
+      .bind(c1)
+      .first<Record<string, unknown>>();
+    expect(review).toEqual({
+      kind: "recall",
+      interval_days: 1,
+      due_at: addDaysToLocalDate(today, 1),
+    });
+    expect(calls).toHaveLength(6);
+  });
+
+  it("AI gagal menilai → self-check tetap menuntut kedua gerbang mastery", async () => {
+    await createProvider();
+    const seeded = await seedRoadmap();
+    const [c1] = seeded.conceptIds;
+    if (!c1) {
+      expect.unreachable();
+      return;
+    }
+    const calls = mockAiResponses([
+      JSON.stringify(LESSON),
+      "rusak",
+      "rusak lagi",
+      "rusak",
+      "rusak lagi",
+    ]);
+
+    await fetchToday();
+    await fetchLesson();
+
+    const teachPending = await postResults("teach-back", {
+      answer: "Jawaban teach-back saat AI gagal.",
+    });
+    expect(teachPending).toMatchObject({
+      status: "needs_self_check",
+      kind: "teach_back",
+      attemptsUsed: 1,
+      maxAttempts: 2,
+    });
+    const teachSelfPass = await postResults("self-check", {
+      answerId: teachPending.answerId,
+      passed: true,
+    });
+    expect(teachSelfPass).toMatchObject({
+      status: "self_checked",
+      passed: true,
+      sessionCompleted: false,
+      conceptStatus: "learning",
+    });
+    expect(
+      await env.DB.prepare(
+        "SELECT status, teach_back_passed FROM concepts WHERE id = ?"
+      )
+        .bind(c1)
+        .first<Record<string, unknown>>()
+    ).toEqual({ status: "learning", teach_back_passed: 1 });
+
+    const appPending = await postResults("application", {
+      answer: "Jawaban aplikasi saat AI gagal.",
+    });
+    expect(appPending).toMatchObject({
+      status: "needs_self_check",
+      kind: "application",
+      attemptsUsed: 1,
+    });
+    const appSelfPass = await postResults("self-check", {
+      answerId: appPending.answerId,
+      passed: true,
+    });
+    expect(appSelfPass).toMatchObject({
+      status: "self_checked",
+      passed: true,
+      sessionCompleted: true,
+      conceptStatus: "mastered",
+      schedule: { intervalDays: 1 },
+    });
+    expect(
+      (
+        await env.DB.prepare("SELECT status FROM concepts WHERE id = ?")
+          .bind(c1)
+          .first<{ status: string }>()
+      )?.status
+    ).toBe("mastered");
+    expect(calls).toHaveLength(5);
   });
 });
 
-describe("fallback self-check saat AI gagal", () => {
-  it("recall: AI gagal dua kali → needs_self_check; self-check gagal mereset jadwal ke 1 hari", async () => {
+describe("review berkala: rotasi jenis dan reset gagal", () => {
+  it("recall H+1 lulus naik ke application 3 hari; gagal mereset ke recall 1 hari", async () => {
     await createProvider();
-    const seeded = await seedRoadmap();
+    const seeded = await seedRoadmap(["mastered", "mastered", "mastered"]);
+    const today = todayLocal();
+    const [c1] = seeded.conceptIds;
+    if (!c1) {
+      expect.unreachable();
+      return;
+    }
+    await insertCachedLesson(c1);
+    await insertReviewItem({
+      conceptId: c1,
+      dueAt: today,
+      intervalDays: 1,
+      kind: "recall",
+      prompt: LESSON.teach_back_prompt,
+      rubric: LESSON.teach_back_rubric.join("; "),
+      referenceAnswer: "",
+    });
+    const calls = mockAiResponses([gradeJson(4), gradeJson(2)]);
+
+    const firstDay = await fetchToday();
+    expect(firstDay.session.recall).toHaveLength(1);
+    expect(firstDay.session.recall[0]?.kind).toBe("recall");
+    const passResult = await postResults("recall", {
+      reviewItemId: firstDay.session.recall[0]?.reviewItemId,
+      answer: "Jawaban recall benar.",
+    });
+    expect(passResult).toMatchObject({
+      kind: "recall",
+      passed: true,
+      schedule: { intervalDays: 3, dueAt: addDaysToLocalDate(today, 3) },
+      retryAllowed: false,
+    });
+    expect(passResult.feedbackDetail).toMatchObject({
+      whatRight: "Kamu sudah menyebut inti konsep.",
+      explanation:
+        "Konsep satu menghubungkan input dengan output yang diperiksa.",
+    });
+    const afterPass = await env.DB.prepare(
+      "SELECT kind, interval_days, due_at, reps, prompt, rubric, reference_answer FROM review_items"
+    ).first<Record<string, unknown>>();
+    expect(afterPass).toEqual({
+      kind: "application",
+      interval_days: 3,
+      due_at: addDaysToLocalDate(today, 3),
+      reps: 1,
+      prompt: LESSON.review_application_prompt,
+      rubric: LESSON.application_task.rubric.join("; "),
+      reference_answer: LESSON.application_task.reference_answer,
+    });
+
+    await rollSessionsBack(seeded.goalId);
+    await env.DB.prepare("UPDATE review_items SET due_at = ?")
+      .bind(today)
+      .run();
+    const secondDay = await fetchToday();
+    expect(secondDay.session.recall).toHaveLength(1);
+    expect(secondDay.session.recall[0]?.kind).toBe("application");
+    expect(secondDay.session.recall[0]?.prompt).toBe(
+      LESSON.review_application_prompt
+    );
+    const failResult = await postResults("recall", {
+      reviewItemId: secondDay.session.recall[0]?.reviewItemId,
+      answer: "Jawaban aplikasi review masih salah.",
+    });
+    expect(failResult).toMatchObject({
+      kind: "application",
+      passed: false,
+      retryAllowed: false,
+      schedule: { intervalDays: 1, dueAt: addDaysToLocalDate(today, 1) },
+      sessionCompleted: true,
+    });
+    const afterFail = await env.DB.prepare(
+      "SELECT kind, interval_days, due_at, reps, lapses, last_result, prompt FROM review_items"
+    ).first<Record<string, unknown>>();
+    expect(afterFail).toEqual({
+      kind: "recall",
+      interval_days: 1,
+      due_at: addDaysToLocalDate(today, 1),
+      reps: 0,
+      lapses: 1,
+      last_result: "fail",
+      prompt: LESSON.teach_back_prompt,
+    });
+    expect(calls).toHaveLength(2);
+  });
+
+  it("review AI gagal → self-check gagal mereset jadwal 1 hari tanpa retry langsung", async () => {
+    await createProvider();
+    const seeded = await seedRoadmap(["mastered", "mastered", "mastered"]);
     const today = todayLocal();
     const [c1] = seeded.conceptIds;
     if (!c1) {
@@ -568,12 +951,12 @@ describe("fallback self-check saat AI gagal", () => {
       dueAt: today,
       intervalDays: 7,
       reps: 2,
+      kind: "recall",
       prompt: "Pertanyaan uji",
       rubric: "Rubrik khusus satu",
       referenceAnswer: "Jawaban acuan khusus.",
     });
-    mockAiResponses(["rusak", "rusak juga"]);
-
+    mockAiResponses(["rusak", "rusak lagi"]);
     await fetchToday();
     const pending = await postResults("recall", {
       reviewItemId: reviewId,
@@ -584,53 +967,29 @@ describe("fallback self-check saat AI gagal", () => {
       kind: "recall",
       score: null,
       passed: null,
-      feedback: null,
       sessionCompleted: false,
     });
     expect(pending.rubric).toEqual([
       "Rubrik khusus satu",
       "Jawaban acuan: Jawaban acuan khusus.",
     ]);
-
-    const pendingRow = await env.DB.prepare(
-      "SELECT score, passed FROM session_answers WHERE id = ?"
-    )
-      .bind(pending.answerId)
-      .first<Record<string, unknown>>();
-    expect(pendingRow).toEqual({ score: null, passed: null });
-    const beforeCheck = await env.DB.prepare(
-      "SELECT interval_days, due_at, reps, lapses FROM review_items WHERE id = ?"
-    )
-      .bind(reviewId)
-      .first<Record<string, unknown>>();
-    expect(beforeCheck).toEqual({
-      interval_days: 7,
-      due_at: today,
-      reps: 2,
-      lapses: 0,
-    });
-
     const selfChecked = await postResults("self-check", {
       answerId: pending.answerId,
       passed: false,
     });
     expect(selfChecked).toMatchObject({
       status: "self_checked",
-      kind: "recall",
-      score: null,
       passed: false,
-      feedback: "Dinilai lewat self-check oleh pemilik.",
-      referenceAnswer: "Jawaban acuan khusus.",
+      retryAllowed: false,
       schedule: { intervalDays: 1, dueAt: addDaysToLocalDate(today, 1) },
-      sessionCompleted: false,
+      sessionCompleted: true,
     });
-
-    const afterCheck = await env.DB.prepare(
+    const row = await env.DB.prepare(
       "SELECT interval_days, due_at, reps, lapses, last_score, last_result FROM review_items WHERE id = ?"
     )
       .bind(reviewId)
       .first<Record<string, unknown>>();
-    expect(afterCheck).toEqual({
+    expect(row).toEqual({
       interval_days: 1,
       due_at: addDaysToLocalDate(today, 1),
       reps: 0,
@@ -638,221 +997,5 @@ describe("fallback self-check saat AI gagal", () => {
       last_score: null,
       last_result: "fail",
     });
-    const answerRow = await env.DB.prepare(
-      "SELECT score, passed, feedback FROM session_answers WHERE id = ?"
-    )
-      .bind(pending.answerId)
-      .first<Record<string, unknown>>();
-    expect(answerRow).toEqual({
-      score: null,
-      passed: 0,
-      feedback: "Dinilai lewat self-check oleh pemilik.",
-    });
-
-    const again = await postJson("self-check", {
-      answerId: pending.answerId,
-      passed: true,
-    });
-    expect(again.status).toBe(409);
-    expect(
-      ((await again.json()) as { error: { code: string } }).error.code
-    ).toBe("already_graded");
-  });
-
-  it("teach-back: AI gagal → self-check lulus → konsep mastered, review terjadwal, konsep berikutnya terbuka", async () => {
-    await createProvider();
-    const seeded = await seedRoadmap();
-    const today = todayLocal();
-    const [c1, c2, c3] = seeded.conceptIds;
-    if (!(c1 && c2 && c3)) {
-      expect.unreachable();
-      return;
-    }
-    mockAiResponses(["rusak", "rusak lagi"]);
-
-    await fetchToday();
-    const pending = await postResults("teach-back", {
-      answer: "Penjelasan pemilik.",
-    });
-    expect(pending).toMatchObject({
-      status: "needs_self_check",
-      kind: "teach_back",
-      score: null,
-      passed: null,
-      sessionCompleted: false,
-    });
-    expect(pending.rubric).toEqual([
-      "Menjelaskan konsep satu",
-      "Memberi contoh satu",
-    ]);
-
-    const selfChecked = await postResults("self-check", {
-      answerId: pending.answerId,
-      passed: true,
-    });
-    expect(selfChecked).toMatchObject({
-      status: "self_checked",
-      kind: "teach_back",
-      score: null,
-      passed: true,
-      conceptStatus: "mastered",
-      sessionCompleted: true,
-      schedule: { intervalDays: 1, dueAt: addDaysToLocalDate(today, 1) },
-    });
-
-    const concepts = await env.DB.prepare(
-      "SELECT id, status FROM concepts ORDER BY position ASC"
-    ).all<{ id: string; status: string }>();
-    expect(concepts.results).toEqual([
-      { id: c1, status: "mastered" },
-      { id: c2, status: "available" },
-      { id: c3, status: "locked" },
-    ]);
-    const review = await env.DB.prepare(
-      "SELECT concept_id, due_at, reference_answer, last_score FROM review_items"
-    ).first<Record<string, unknown>>();
-    expect(review).toEqual({
-      concept_id: c1,
-      due_at: addDaysToLocalDate(today, 1),
-      reference_answer: "Menjelaskan konsep satu; Memberi contoh satu",
-      last_score: null,
-    });
-    const session = await env.DB.prepare("SELECT status FROM sessions").first<{
-      status: string;
-    }>();
-    expect(session?.status).toBe("completed");
-  });
-
-  it("budget habis saat menjawab: AI tidak dipanggil, jawaban tersimpan, self-check tetap bisa", async () => {
-    await createProvider();
-    const seeded = await seedRoadmap();
-    const today = todayLocal();
-    const [c1] = seeded.conceptIds;
-    if (!c1) {
-      expect.unreachable();
-      return;
-    }
-    const reviewId = await insertReviewItem({
-      conceptId: c1,
-      dueAt: today,
-      prompt: "Pertanyaan uji",
-    });
-    await env.DB.prepare(
-      "UPDATE settings SET value = '0.00001' WHERE key = 'budget_cap_usd'"
-    ).run();
-    await env.DB.prepare(
-      "INSERT INTO usage_records (id, purpose, provider_id, model, tokens_in, tokens_out, cost_micros, estimated, created_at) VALUES (?, 'chat', NULL, 'm', 10, 0, 10, 0, ?)"
-    )
-      .bind(crypto.randomUUID(), new Date().toISOString())
-      .run();
-
-    await fetchToday();
-    const spy = vi.spyOn(globalThis, "fetch");
-    const pending = await postResults("recall", {
-      reviewItemId: reviewId,
-      answer: "Jawaban saat budget habis.",
-    });
-    expect(pending.status).toBe("needs_self_check");
-    expect(spy).not.toHaveBeenCalled();
-
-    const usageCount = await env.DB.prepare(
-      "SELECT COUNT(*) AS total FROM usage_records"
-    ).first<{ total: number }>();
-    expect(usageCount?.total).toBe(1);
-
-    const selfChecked = await postResults("self-check", {
-      answerId: pending.answerId,
-      passed: true,
-    });
-    expect(selfChecked.status).toBe("self_checked");
-    expect(selfChecked.passed).toBe(true);
-    expect(selfChecked.schedule?.intervalDays).toBe(3);
-  });
-});
-
-describe("sesi tanpa konsep baru & validasi", () => {
-  it("sesi hanya berisi review due: selesai otomatis setelah semua recall dijawab", async () => {
-    await createProvider();
-    const seeded = await seedRoadmap(["mastered"]);
-    const today = todayLocal();
-    const [c1] = seeded.conceptIds;
-    if (!c1) {
-      expect.unreachable();
-      return;
-    }
-    const reviewId = await insertReviewItem({
-      conceptId: c1,
-      dueAt: today,
-      prompt: "Review terakhir",
-    });
-    mockAiResponses([gradeJson(4, "Mantap.", "Acuan review.")]);
-
-    const todayData = await fetchToday();
-    expect(todayData.session.concept).toBeNull();
-    expect(todayData.session.teachBackPrompt).toBeNull();
-    expect(todayData.session.recall).toHaveLength(1);
-    expect(todayData.progress).toEqual({ mastered: 1, total: 1 });
-
-    const result = await postResults("recall", {
-      reviewItemId: reviewId,
-      answer: "Jawaban review terakhir.",
-    });
-    expect(result.status).toBe("graded");
-    expect(result.sessionCompleted).toBe(true);
-
-    const after = await fetchToday();
-    expect(after.session.status).toBe("completed");
-
-    const teach = await postJson("teach-back", { answer: "Tidak relevan." });
-    expect(teach.status).toBe(409);
-    expect(
-      ((await teach.json()) as { error: { code: string } }).error.code
-    ).toBe("session_completed");
-  });
-
-  it("menolak body tidak valid, item review asing, dan answerId yang tidak ada", async () => {
-    const seeded = await seedRoadmap();
-    const today = todayLocal();
-    const [c1] = seeded.conceptIds;
-    if (!c1) {
-      expect.unreachable();
-      return;
-    }
-    await insertReviewItem({
-      conceptId: c1,
-      dueAt: today,
-      prompt: "Pertanyaan sesi",
-    });
-    await fetchToday();
-
-    const badRecall = await postJson("recall", {
-      reviewItemId: seeded.conceptIds[0],
-      answer: "   ",
-    });
-    expect(badRecall.status).toBe(400);
-    expect(
-      ((await badRecall.json()) as { error: { code: string } }).error.code
-    ).toBe("validation_error");
-
-    const foreignItem = await postJson("recall", {
-      reviewItemId: "item-asing",
-      answer: "Jawaban.",
-    });
-    expect(foreignItem.status).toBe(400);
-    expect(
-      ((await foreignItem.json()) as { error: { code: string } }).error.code
-    ).toBe("invalid_review_item");
-
-    const emptyTeachBack = await postJson("teach-back", { answer: "" });
-    expect(emptyTeachBack.status).toBe(400);
-
-    const unknownAnswer = await postJson("self-check", {
-      answerId: "tidak-ada",
-      passed: true,
-    });
-    expect(unknownAnswer.status).toBe(404);
-    expect(
-      ((await unknownAnswer.json()) as { error: { code: string } }).error.code
-    ).toBe("answer_not_found");
   });
 });

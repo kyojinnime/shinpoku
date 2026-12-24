@@ -19,6 +19,7 @@ const sourceDraftSchema = z
 const conceptDraftSchema = z
   .object({
     title: z.string().trim().min(2).max(120),
+    objective: z.string().trim().min(10).max(400),
     why: z.string().trim().min(10).max(600),
     mastery_criteria: z.array(z.string().trim().min(3).max(200)).min(1).max(5),
     prerequisites: z.array(z.number().int().min(1).max(20)).max(4),

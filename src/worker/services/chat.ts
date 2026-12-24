@@ -1,10 +1,16 @@
-import type { ChatMessageDto, ChatStreamEvent } from "../../shared/chat";
+import type {
+  ChatMessageDto,
+  ChatStreamEvent,
+  TutorChatContextDto,
+} from "../../shared/chat";
+import type { ConceptSourceDto } from "../../shared/roadmap";
 import type { ChatMessage, ToolCall } from "../adapters";
 import { allRows, firstRow, newId, nowIso, runQuery } from "../db";
 import type { Env } from "../env";
+import { validatePublicUrl } from "../lib/url-guard";
 import { generateAI, streamAI } from "./ai";
 import type { ChatToolState } from "./chat-tools";
-import { CHAT_TOOLS, executeChatTool } from "./chat-tools";
+import { CHAT_TOOLS, executeChatTool, MAX_CHAT_SOURCES } from "./chat-tools";
 import { buildChatSystemPrompt } from "./prompts";
 import { getActiveRoadmap } from "./roadmap";
 
@@ -29,6 +35,48 @@ interface MessageRow {
   created_at: string;
   id: string;
   role: "user" | "assistant" | "system";
+  sources: string;
+}
+
+function parseStoredSources(raw: string): ConceptSourceDto[] {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+    const sources: ConceptSourceDto[] = [];
+    for (const item of parsed) {
+      if (typeof item !== "object" || item === null) {
+        continue;
+      }
+      const record = item as Record<string, unknown>;
+      if (
+        typeof record.url !== "string" ||
+        typeof record.title !== "string" ||
+        typeof record.publisher !== "string" ||
+        typeof record.quote !== "string"
+      ) {
+        continue;
+      }
+      try {
+        validatePublicUrl(record.url);
+      } catch {
+        continue;
+      }
+      sources.push({
+        url: record.url,
+        title: record.title,
+        publisher: record.publisher,
+        fetchedAt:
+          typeof record.fetchedAt === "string" ? record.fetchedAt : null,
+        quote: record.quote,
+        kind: record.kind === "video" ? "video" : "article",
+      });
+    }
+    return sources.slice(0, MAX_CHAT_SOURCES);
+  } catch {
+    return [];
+  }
 }
 
 async function loadRecentHistory(db: D1Database): Promise<ChatMessage[]> {
@@ -184,7 +232,8 @@ async function executeToolCalls(
 export async function runChat(
   env: ChatEnv,
   message: string,
-  send: (event: ChatStreamEvent) => void
+  send: (event: ChatStreamEvent) => void,
+  tutorContext?: TutorChatContextDto | null
 ): Promise<void> {
   const now = nowIso();
   await runQuery(
@@ -205,11 +254,16 @@ export async function runChat(
       content: buildChatSystemPrompt({
         roadmap,
         summary: chatSettings.summary,
+        tutorContext: tutorContext ?? null,
       }),
     },
     ...history,
   ];
-  const state: ChatToolState = { searchCount: 0, proposalIds: [] };
+  const state: ChatToolState = {
+    searchCount: 0,
+    proposalIds: [],
+    sources: [],
+  };
 
   for (let step = 0; step <= MAX_TOOL_STEPS; step += 1) {
     const allowTools = step < MAX_TOOL_STEPS;
@@ -227,9 +281,10 @@ export async function runChat(
     const assistantId = newId();
     await runQuery(
       env.DB,
-      "INSERT INTO chat_messages (id, channel, role, content, created_at) VALUES (?, 'app', 'assistant', ?, ?)",
+      "INSERT INTO chat_messages (id, channel, role, content, sources, created_at) VALUES (?, 'app', 'assistant', ?, ?, ?)",
       assistantId,
       text.trim() || "(tidak ada jawaban)",
+      JSON.stringify(state.sources),
       nowIso()
     );
     try {
@@ -241,6 +296,7 @@ export async function runChat(
       type: "done",
       messageId: assistantId,
       proposalIds: state.proposalIds,
+      sources: state.sources,
     });
     return;
   }
@@ -252,7 +308,7 @@ export async function listChatMessages(
 ): Promise<ChatMessageDto[]> {
   const rows = await allRows<MessageRow>(
     db,
-    "SELECT id, channel, role, content, created_at FROM chat_messages ORDER BY created_at DESC, rowid DESC LIMIT ?",
+    "SELECT id, channel, role, content, sources, created_at FROM chat_messages ORDER BY created_at DESC, rowid DESC LIMIT ?",
     limit
   );
   return rows.reverse().map((row) => ({
@@ -261,6 +317,7 @@ export async function listChatMessages(
     role: row.role,
     content: row.content,
     createdAt: row.created_at,
+    sources: parseStoredSources(row.sources),
   }));
 }
 
@@ -284,5 +341,6 @@ export async function insertTelegramMessage(
     role: input.role,
     content: input.content,
     createdAt,
+    sources: [],
   };
 }

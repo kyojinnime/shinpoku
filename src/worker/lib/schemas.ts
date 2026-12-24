@@ -36,6 +36,16 @@ export const selfCheckSchema = z
   })
   .strict();
 
+export const tutorChatContextSchema = z
+  .object({
+    answer: z.string().trim().max(4000),
+    conceptTitle: z.string().trim().min(1).max(200),
+    feedback: z.string().trim().max(2500),
+    lessonSummary: z.string().trim().min(1).max(1600),
+    prompt: z.string().trim().min(1).max(1500),
+  })
+  .strict();
+
 export const chatInputSchema = z
   .object({
     message: z
@@ -43,6 +53,7 @@ export const chatInputSchema = z
       .trim()
       .min(1, "Pesan tidak boleh kosong")
       .max(4000, "Pesan terlalu panjang (maks 4000 karakter)"),
+    context: tutorChatContextSchema.optional(),
   })
   .strict();
 
@@ -56,6 +67,15 @@ export const recallAnswerSchema = z
 export const teachBackAnswerSchema = z
   .object({
     answer: z.string().trim().min(1, "Jawaban wajib diisi").max(6000),
+  })
+  .strict();
+
+export const applicationAnswerSchema = teachBackAnswerSchema;
+
+export const quickCheckAnswerSchema = z
+  .object({
+    questionIndex: z.number().int().min(0).max(1),
+    optionIndex: z.number().int().min(0).max(3),
   })
   .strict();
 

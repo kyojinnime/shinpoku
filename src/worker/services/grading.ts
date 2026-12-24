@@ -1,25 +1,28 @@
 import { z } from "zod";
+import type { GradingFeedbackDto } from "../../shared/session";
 import type { ChatMessage } from "../adapters/types";
 import type { Env } from "../env";
 import { AIError, generateAI } from "./ai";
 import { extractJsonObject } from "./roadmap";
 
 const GRADING_ATTEMPTS = 2;
-const GRADING_MAX_TOKENS = 900;
+const GRADING_MAX_TOKENS = 3000;
 const GRADING_TEMPERATURE = 0.2;
 
 export const gradingSchema = z
   .object({
     score: z.number().int().min(1).max(4),
-    feedback: z.string().trim().min(5).max(1500),
-    reference_answer: z.string().trim().min(1).max(1200),
+    what_right: z.string().trim().min(3).max(900),
+    what_wrong: z.string().trim().min(3).max(900),
+    explanation: z.string().trim().min(5).max(1800),
+    reference_answer: z.string().trim().min(1).max(1500),
+    next_step: z.string().trim().min(3).max(600),
   })
   .strict();
 
-export interface GradeResult {
+export interface GradeResult extends GradingFeedbackDto {
   feedback: string;
   passed: boolean;
-  referenceAnswer: string;
   score: 1 | 2 | 3 | 4;
 }
 
@@ -36,13 +39,24 @@ function parseGrade(text: string): { grade?: GradeResult; reason?: string } {
       .join("; ");
     return { reason: `Skema penilaian tidak sesuai (${detail})` };
   }
-  const { score, feedback, reference_answer } = parsed.data;
+  const {
+    score,
+    what_right,
+    what_wrong,
+    explanation,
+    reference_answer,
+    next_step,
+  } = parsed.data;
   return {
     grade: {
       score: score as 1 | 2 | 3 | 4,
-      feedback,
-      referenceAnswer: reference_answer,
       passed: score >= 3,
+      feedback: explanation,
+      whatRight: what_right,
+      whatWrong: what_wrong,
+      explanation,
+      referenceAnswer: reference_answer,
+      nextStep: next_step,
     },
   };
 }

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ConceptSourceDto } from "../../shared/roadmap";
 import type { ToolDefinition } from "../adapters";
 import type { Env } from "../env";
 import { proposeToolArgsSchema } from "../lib/proposal-schema";
@@ -9,9 +10,11 @@ import { getActiveRoadmap } from "./roadmap";
 export interface ChatToolState {
   proposalIds: string[];
   searchCount: number;
+  sources: ConceptSourceDto[];
 }
 
 export const MAX_SEARCH_PER_MESSAGE = 2;
+export const MAX_CHAT_SOURCES = 5;
 const FETCH_TEXT_LIMIT = 4000;
 const SEARCH_QUOTE_LIMIT = 500;
 
@@ -83,6 +86,10 @@ export const CHAT_TOOLS: ToolDefinition[] = [
                   "Sisipkan konsep baru setelah konsep ini (opsional).",
               },
               title: { type: "string" },
+              objective: {
+                type: "string",
+                description: "Tujuan terukur konsep (opsional untuk update).",
+              },
               why: { type: "string" },
               mastery_criteria: {
                 type: "array",
@@ -150,6 +157,18 @@ async function runSearchWeb(
       available: false,
       reason: result.reason ?? "error",
       note: "Riset web tidak tersedia (Tavily belum dikonfigurasi atau gagal). Katakan terus terang dan jangan mengarang sumber.",
+    });
+  }
+  for (const source of result.sources) {
+    if (state.sources.length >= MAX_CHAT_SOURCES) {
+      break;
+    }
+    if (state.sources.some((item) => item.url === source.url)) {
+      continue;
+    }
+    state.sources.push({
+      ...source,
+      quote: source.quote.slice(0, SEARCH_QUOTE_LIMIT),
     });
   }
   return JSON.stringify({

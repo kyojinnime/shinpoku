@@ -22,8 +22,11 @@ export interface GoalDto {
   title: string;
 }
 
+export type SourceKind = "article" | "video";
+
 export interface ConceptSourceDto {
   fetchedAt: string | null;
+  kind: SourceKind;
   publisher: string;
   quote: string;
   title: string;
@@ -38,6 +41,7 @@ export interface PrerequisiteDto {
 export interface ConceptDto {
   id: string;
   masteryCriteria: string[];
+  objective: string;
   position: number;
   prerequisites: PrerequisiteDto[];
   sources: ConceptSourceDto[];

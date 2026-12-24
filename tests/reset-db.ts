@@ -5,6 +5,7 @@ export async function resetDatabase(): Promise<void> {
     env.DB.prepare("DELETE FROM session_answers"),
     env.DB.prepare("DELETE FROM sessions"),
     env.DB.prepare("DELETE FROM review_items"),
+    env.DB.prepare("DELETE FROM concept_lessons"),
     env.DB.prepare("DELETE FROM concept_sources"),
     env.DB.prepare("DELETE FROM concept_prerequisites"),
     env.DB.prepare("DELETE FROM concepts"),

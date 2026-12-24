@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import type { RoadmapProposalDto } from "../../shared/chat";
 import type { ConceptDto, RoadmapDto } from "../../shared/roadmap";
 import { ProposalList } from "../components/proposal-list";
+import { SourceList } from "../components/source-list";
 import { ApiError, api, formatApiError } from "../lib/api";
 import {
   CONCEPT_STATUS_LABELS,
@@ -30,6 +31,13 @@ function ConceptCard({ concept }: { concept: ConceptDto }) {
 
       <p className="concept-why">{concept.why}</p>
 
+      {concept.objective ? (
+        <div className="concept-section">
+          <p className="concept-label">Tujuan</p>
+          <p className="concept-why">{concept.objective}</p>
+        </div>
+      ) : null}
+
       <div className="concept-section">
         <p className="concept-label">Kriteria mastery</p>
         <ul className="criteria-list">
@@ -46,34 +54,7 @@ function ConceptCard({ concept }: { concept: ConceptDto }) {
           : "—"}
       </p>
 
-      {concept.sources.length > 0 ? (
-        <div className="concept-section">
-          <p className="concept-label">Sumber</p>
-          <ul className="source-list">
-            {concept.sources.map((source) => (
-              <li className="source-item" key={source.url}>
-                <a
-                  className="source-link"
-                  href={source.url}
-                  rel="noopener noreferrer"
-                  target="_blank"
-                >
-                  {source.title}
-                </a>
-                <span className="source-meta">
-                  {source.publisher}
-                  {source.fetchedAt
-                    ? ` · diambil ${formatDate(source.fetchedAt)}`
-                    : " · dari hasil pencarian"}
-                </span>
-                {source.quote ? (
-                  <span className="source-quote">“{source.quote}”</span>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
+      <SourceList sources={concept.sources} />
     </li>
   );
 }
@@ -188,9 +169,6 @@ export function RoadmapPage() {
   const masteredCount = roadmap.concepts.filter(
     (concept) => concept.status === "mastered"
   ).length;
-  const hasAnySource = roadmap.concepts.some(
-    (concept) => concept.sources.length > 0
-  );
 
   return (
     <section className="page page-enter">
@@ -234,13 +212,6 @@ export function RoadmapPage() {
           <ConceptCard concept={concept} key={concept.id} />
         ))}
       </ol>
-
-      {hasAnySource ? null : (
-        <p className="lede">
-          Belum ada sumber eksternal di roadmap ini — riset web (Tavily) tidak
-          aktif, jadi AI menyusun roadmap dari pengetahuannya sendiri.
-        </p>
-      )}
     </section>
   );
 }

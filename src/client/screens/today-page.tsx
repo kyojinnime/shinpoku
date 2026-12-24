@@ -188,6 +188,12 @@ export function TodayPage() {
           <>
             <h2 className="session-title">{concept.title}</h2>
             <p className="lede">{concept.why}</p>
+            {concept.objective ? (
+              <div>
+                <p className="concept-label">Tujuan</p>
+                <p className="feedback-text">{concept.objective}</p>
+              </div>
+            ) : null}
             <div>
               <p className="concept-label">Kriteria mastery</p>
               <ul className="criteria-list">
@@ -213,7 +219,12 @@ export function TodayPage() {
             <ul className="due-list">
               {session.recall.map((item) => (
                 <li className="due-item" key={item.reviewItemId}>
-                  <span>{item.conceptTitle}</span>
+                  <span>
+                    {item.conceptTitle}{" "}
+                    <span className="source-meta">
+                      · {item.kind === "application" ? "aplikasi" : "recall"}
+                    </span>
+                  </span>
                   <span className="source-meta">
                     interval {item.intervalDays} hari
                   </span>
@@ -238,8 +249,9 @@ export function TodayPage() {
           </Link>
         </div>
         <p className="lede">
-          Alur: recall review due → baca satu konsep → teach-back → umpan balik
-          AI → jadwal review berikutnya.
+          Alur: review due → pelajari mini-lesson + contoh benar → quick check →
+          teach-back dan tugas aplikasi → umpan balik AI → jadwal review
+          berikutnya.
         </p>
       </article>
     </section>

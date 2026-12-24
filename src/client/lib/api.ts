@@ -2,6 +2,7 @@ import type {
   ChatMessageDto,
   ChatStreamEvent,
   RoadmapProposalDto,
+  TutorChatContextDto,
 } from "../../shared/chat";
 import type {
   CreateGoalResult,
@@ -9,7 +10,12 @@ import type {
   GoalInput,
   RoadmapDto,
 } from "../../shared/roadmap";
-import type { AnswerResultDto, TodayResponse } from "../../shared/session";
+import type {
+  AnswerResultDto,
+  QuickCheckResultDto,
+  TodayLessonDto,
+  TodayResponse,
+} from "../../shared/session";
 import type {
   ProviderInput,
   ProviderTestResult,
@@ -169,6 +175,14 @@ export const api = {
 
   getToday: () => request<TodayResponse>("/api/today"),
 
+  getTodayLesson: () => request<TodayLessonDto>("/api/today/lesson"),
+
+  submitQuickCheck: (input: { optionIndex: number; questionIndex: number }) =>
+    request<QuickCheckResultDto>("/api/today/quick-check", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+
   submitRecall: (input: { answer: string; reviewItemId: string }) =>
     request<AnswerResultDto>("/api/today/recall", {
       method: "POST",
@@ -177,6 +191,12 @@ export const api = {
 
   submitTeachBack: (input: { answer: string }) =>
     request<AnswerResultDto>("/api/today/teach-back", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+
+  submitApplication: (input: { answer: string }) =>
+    request<AnswerResultDto>("/api/today/application", {
       method: "POST",
       body: JSON.stringify(input),
     }),
@@ -230,14 +250,15 @@ function parseSseBlock(block: string): ChatStreamEvent | null {
 
 export async function streamChat(
   message: string,
-  onEvent: (event: ChatStreamEvent) => void
+  onEvent: (event: ChatStreamEvent) => void,
+  context?: TutorChatContextDto | null
 ): Promise<void> {
   let response: Response;
   try {
     response = await fetch("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message }),
+      body: JSON.stringify(context ? { message, context } : { message }),
     });
   } catch (error) {
     throw new ApiError(

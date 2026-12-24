@@ -2,6 +2,8 @@ export const REVIEW_INTERVALS = [1, 3, 7, 14, 30, 60] as const;
 export const PASS_SCORE = 3;
 export const MAX_SESSION_RECALL_ITEMS = 10;
 
+export type ReviewKind = "recall" | "application";
+
 export type ReviewResult = "pass" | "fail";
 
 export interface ReviewState {
@@ -22,6 +24,12 @@ export interface ConceptLike {
   position: number;
   prerequisites: Array<{ id: string }>;
   status: "locked" | "available" | "learning" | "mastered";
+}
+
+/** Jenis review bergiliran mengikuti tingkat interval: 1 recall, 3 application, 7 recall, ... */
+export function reviewKindForInterval(intervalDays: number): ReviewKind {
+  const index = (REVIEW_INTERVALS as readonly number[]).indexOf(intervalDays);
+  return index >= 0 && index % 2 === 1 ? "application" : "recall";
 }
 
 export function scorePasses(score: number): boolean {

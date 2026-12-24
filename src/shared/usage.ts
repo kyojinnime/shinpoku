@@ -1,5 +1,12 @@
 export type UsagePurpose =
-  "roadmap" | "session" | "feedback" | "chat" | "research" | "test" | "title";
+  | "roadmap"
+  | "lesson"
+  | "session"
+  | "feedback"
+  | "chat"
+  | "research"
+  | "test"
+  | "title";
 
 export type BudgetLevel = "ok" | "warning" | "blocked";
 

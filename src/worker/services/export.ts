@@ -4,6 +4,7 @@ const DOMAIN_TABLES = [
   "goals",
   "roadmaps",
   "concepts",
+  "concept_lessons",
   "concept_prerequisites",
   "sources",
   "concept_sources",

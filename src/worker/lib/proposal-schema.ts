@@ -5,6 +5,7 @@ const updateConceptSchema = z
     op: z.literal("update_concept"),
     concept_id: z.string().min(1).max(80),
     title: z.string().trim().min(2).max(120).optional(),
+    objective: z.string().trim().min(10).max(400).optional(),
     why: z.string().trim().min(10).max(600).optional(),
     mastery_criteria: z
       .array(z.string().trim().min(3).max(200))
@@ -19,6 +20,7 @@ const addConceptSchema = z
     op: z.literal("add_concept"),
     after_concept_id: z.string().min(1).max(80).nullable().optional(),
     title: z.string().trim().min(2).max(120),
+    objective: z.string().trim().min(10).max(400).optional(),
     why: z.string().trim().min(10).max(600),
     mastery_criteria: z.array(z.string().trim().min(3).max(200)).min(1).max(5),
   })

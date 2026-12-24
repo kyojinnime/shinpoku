@@ -19,6 +19,7 @@ interface TestSource {
 
 interface TestConcept {
   mastery_criteria: string[];
+  objective: string;
   prerequisites: number[];
   sources: TestSource[];
   title: string;
@@ -37,6 +38,8 @@ const validDraft: TestDraft = {
   concepts: [
     {
       title: "Type Parameter Dasar",
+      objective:
+        "Menulis fungsi generik sederhana dan menjelaskan tipe parameternya.",
       why: "Fondasi agar fungsi bisa dipakai ulang tanpa kehilangan informasi tipe.",
       mastery_criteria: [
         "Menulis fungsi generik sederhana",
@@ -47,6 +50,8 @@ const validDraft: TestDraft = {
     },
     {
       title: "Generic Constraint",
+      objective:
+        "Membatasi parameter generik dengan extends dan membaca error-nya.",
       why: "Membatasi tipe generik agar properti yang diakses benar-benar ada.",
       mastery_criteria: [
         "Memakai extends keyof pada fungsi",
@@ -57,6 +62,8 @@ const validDraft: TestDraft = {
     },
     {
       title: "Utility Types Generik",
+      objective:
+        "Menggunakan Partial, Pick, dan Omit untuk membentuk tipe turunan.",
       why: "Memahami Partial, Pick, dan Omit sebagai bekal membaca tipe bawaan.",
       mastery_criteria: ["Menjelaskan Partial<T> dengan kata sendiri"],
       prerequisites: [1, 2],

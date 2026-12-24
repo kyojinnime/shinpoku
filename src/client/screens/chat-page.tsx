@@ -1,12 +1,15 @@
-import type { FormEvent } from "react";
+import type { FormEvent, RefObject } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   ChatMessageDto,
   ChatStreamEvent,
   RoadmapProposalDto,
+  TutorChatContextDto,
 } from "../../shared/chat";
 import { ProposalList } from "../components/proposal-list";
+import { SourceList } from "../components/source-list";
 import { api, formatApiError, streamChat } from "../lib/api";
+import { clearTutorContext, readTutorContext } from "../lib/tutor-context";
 
 const TOOL_LABELS: Record<string, string> = {
   search_web: "Mencari di web…",
@@ -39,12 +42,17 @@ function ChatBubble({ message }: { message: ChatMessageDto }) {
         <span className="source-meta">{formatTime(message.createdAt)}</span>
       </div>
       <div className="chat-msg-content">{message.content}</div>
+      {isUser ? null : <SourceList sources={message.sources} />}
     </div>
   );
 }
 
 interface StreamHandlerContext {
-  appendAssistant: (messageId: string, content: string) => void;
+  appendAssistant: (
+    messageId: string,
+    content: string,
+    sources: ChatMessageDto["sources"]
+  ) => void;
   fullText: { value: string };
   setSendError: (value: string | null) => void;
   setStreamText: (value: string) => void;
@@ -70,12 +78,19 @@ function handleStreamEvent(
     context.setSendError(streamEvent.message);
     return;
   }
-  context.appendAssistant(streamEvent.messageId, context.fullText.value);
+  context.appendAssistant(
+    streamEvent.messageId,
+    context.fullText.value,
+    streamEvent.sources
+  );
 }
 
 function useChat() {
   const [messages, setMessages] = useState<ChatMessageDto[]>([]);
   const [proposals, setProposals] = useState<RoadmapProposalDto[]>([]);
+  const [tutorContext, setTutorContext] = useState<TutorChatContextDto | null>(
+    () => readTutorContext()
+  );
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [input, setInput] = useState("");
@@ -140,30 +155,36 @@ function useChat() {
         role: "user",
         content: text,
         createdAt: new Date().toISOString(),
+        sources: [],
       },
     ]);
     const fullText = { value: "" };
     try {
-      await streamChat(text, (streamEvent) => {
-        handleStreamEvent(streamEvent, {
-          fullText,
-          setSendError,
-          setStreamText,
-          setToolStatus,
-          appendAssistant: (messageId, content) => {
-            setMessages((previous) => [
-              ...previous,
-              {
-                id: messageId,
-                channel: "app",
-                role: "assistant",
-                content,
-                createdAt: new Date().toISOString(),
-              },
-            ]);
-          },
-        });
-      });
+      await streamChat(
+        text,
+        (streamEvent) => {
+          handleStreamEvent(streamEvent, {
+            fullText,
+            setSendError,
+            setStreamText,
+            setToolStatus,
+            appendAssistant: (messageId, content, sources) => {
+              setMessages((previous) => [
+                ...previous,
+                {
+                  id: messageId,
+                  channel: "app",
+                  role: "assistant",
+                  content,
+                  createdAt: new Date().toISOString(),
+                  sources,
+                },
+              ]);
+            },
+          });
+        },
+        tutorContext
+      );
     } catch (caught) {
       setSendError(formatApiError(caught));
     } finally {
@@ -172,6 +193,11 @@ function useChat() {
       setToolStatus(null);
       void refreshProposals();
     }
+  }
+
+  function dismissTutorContext() {
+    clearTutorContext();
+    setTutorContext(null);
   }
 
   return {
@@ -188,8 +214,102 @@ function useChat() {
     setInput,
     streamText,
     toolStatus,
+    tutorContext,
+    dismissTutorContext,
     handleSubmit,
   };
+}
+
+function TutorContextCard({
+  context,
+  onDismiss,
+}: {
+  context: TutorChatContextDto;
+  onDismiss: () => void;
+}) {
+  return (
+    <article className="context-card stack">
+      <div className="context-head">
+        <div>
+          <p className="concept-label">KONTEKS TUTOR</p>
+          <strong>{context.conceptTitle}</strong>
+        </div>
+        <button
+          className="btn btn-ghost btn-small"
+          onClick={onDismiss}
+          type="button"
+        >
+          Tutup konteks
+        </button>
+      </div>
+      <p className="source-meta">{context.lessonSummary}</p>
+      <p className="feedback-text">
+        <span className="concept-label">Soal:</span> {context.prompt}
+      </p>
+      {context.answer ? (
+        <p className="feedback-text">
+          <span className="concept-label">Jawabanmu:</span> {context.answer}
+        </p>
+      ) : null}
+      {context.feedback ? (
+        <p className="feedback-text">
+          <span className="concept-label">Feedback:</span> {context.feedback}
+        </p>
+      ) : null}
+      <p className="source-meta">
+        Chat tidak menggantikan syarat mastery; jawaban di sini tidak mengubah
+        status Concept.
+      </p>
+    </article>
+  );
+}
+
+function ChatTimeline({
+  endRef,
+  messages,
+  sending,
+  streamText,
+  toolStatus,
+}: {
+  endRef: RefObject<HTMLDivElement | null>;
+  messages: ChatMessageDto[];
+  sending: boolean;
+  streamText: string;
+  toolStatus: string | null;
+}) {
+  return (
+    <div className="chat-timeline">
+      {messages.length === 0 && !sending ? (
+        <p className="lede">
+          Belum ada percakapan. Mulai dengan pertanyaan tentang materimu.
+        </p>
+      ) : null}
+      {messages.map((message) => (
+        <ChatBubble key={message.id} message={message} />
+      ))}
+      {sending ? (
+        <div className="chat-msg chat-msg-assistant">
+          <div className="chat-msg-meta">
+            <span>Coach</span>
+            <span className="chat-badge">live</span>
+          </div>
+          <div className="chat-msg-content">
+            {streamText || toolStatus ? (
+              <>
+                {streamText}
+                {toolStatus ? (
+                  <p className="chat-tool-status">{toolStatus}</p>
+                ) : null}
+              </>
+            ) : (
+              <p className="chat-tool-status">Menghubungi coach…</p>
+            )}
+          </div>
+        </div>
+      ) : null}
+      <div ref={endRef} />
+    </div>
+  );
 }
 
 export function ChatPage() {
@@ -207,6 +327,8 @@ export function ChatPage() {
     setInput,
     streamText,
     toolStatus,
+    tutorContext,
+    dismissTutorContext,
     handleSubmit,
   } = useChat();
 
@@ -222,6 +344,13 @@ export function ChatPage() {
         Tanya konsep, minta contoh, atau minta usulan perubahan roadmap. Pesan
         Telegram dari OpenClaw muncul di timeline ini dengan badge Telegram.
       </p>
+
+      {tutorContext ? (
+        <TutorContextCard
+          context={tutorContext}
+          onDismiss={dismissTutorContext}
+        />
+      ) : null}
 
       <ProposalList onChanged={refreshProposals} proposals={proposals} />
 
@@ -247,37 +376,13 @@ export function ChatPage() {
         ) : null}
 
         {loading || loadError ? null : (
-          <div className="chat-timeline">
-            {messages.length === 0 && !sending ? (
-              <p className="lede">
-                Belum ada percakapan. Mulai dengan pertanyaan tentang materimu.
-              </p>
-            ) : null}
-            {messages.map((message) => (
-              <ChatBubble key={message.id} message={message} />
-            ))}
-            {sending ? (
-              <div className="chat-msg chat-msg-assistant">
-                <div className="chat-msg-meta">
-                  <span>Coach</span>
-                  <span className="chat-badge">live</span>
-                </div>
-                <div className="chat-msg-content">
-                  {streamText || toolStatus ? (
-                    <>
-                      {streamText}
-                      {toolStatus ? (
-                        <p className="chat-tool-status">{toolStatus}</p>
-                      ) : null}
-                    </>
-                  ) : (
-                    <p className="chat-tool-status">Menghubungi coach…</p>
-                  )}
-                </div>
-              </div>
-            ) : null}
-            <div ref={endRef} />
-          </div>
+          <ChatTimeline
+            endRef={endRef}
+            messages={messages}
+            sending={sending}
+            streamText={streamText}
+            toolStatus={toolStatus}
+          />
         )}
 
         {sendError ? (
