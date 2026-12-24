@@ -287,6 +287,27 @@ Semua endpoint `/api/integration/*` memerlukan `Authorization: Bearer <INTEGRATI
 - **Tooling Cloudflare (revisi):** memakai `cf` CLI 1.0 + `cloudflare.config.ts` (bukan Wrangler), karena `@cloudflare/vite-plugin` 2.x tidak lagi membaca `wrangler.jsonc`. `cf` butuh Node.js (bukan runtime Bun); semua script tetap dipanggil dengan `bun run ...`.
 - **Font:** Satoshi di-self-host dari Fontshare (`public/fonts/*.woff2`, tidak ada paket Fontsource untuk Satoshi); JetBrains Mono dari `@fontsource/jetbrains-mono`.
 
+### Sudah dikunci (Ronde 4 — upgrade learning engine, 23 Des 2026)
+
+- **Prinsip:** belajar dulu, baru diuji. Tidak ada pertanyaan tentang Concept sebelum penjelasan + contoh benar ditampilkan (kecuali tebak cepat tanpa nilai).
+- **Mastery dua gerbang:** `mastered` hanya jika teach-back lulus (skor ≥3/4) **dan** Application Task lulus (skor ≥3/4). Setelah itu review pertama H+1; ketahanan diuji lewat review berkala.
+- **Kurikulum:** tetap jalur Concept berprasyarat tanpa modul; satu Concept = satu sesi ±20 menit; tambah `objective` terukur per Concept.
+- **Mini-lesson AI lazy per Concept:** disimpan dan dipakai ulang (`concept_lessons`); berisi objective, explanation, worked_example (kode + output/trace untuk coding), common_mistakes, warmup_prediction opsional, quick_check 1–2 + jawaban + penjelasan, teach_back_prompt + rubrik, application_task (prompt, rubrik, jawaban acuan), review_application_prompt, sources hanya dari `concept_sources` hasil riset/Tavily. Validasi zod + retry sekali; gagal → fallback jujur dari info Concept, disimpan bertanda dan dicoba upgrade pada sesi berikutnya. Proposal yang mengubah isi Concept menghapus cache lesson dan bukti teach-back; reorder tidak.
+- **Alur sesi:** review due campuran `recall`/`application` (interleaved maks 10) → mini-lesson → quick check (umpan balik + penjelasan, boleh ulang, tanpa skor) → teach-back (gagal: koreksi + re-teach singkat dari output grader + 1 retry sudut berbeda; gagal 2×: `learning`, sesi selesai, besok lesson varian sudut baru) → Application Task (gagal: koreksi + 1 retry; gagal 2×: `learning`; jika teach-back sudah lulus, besok ringkasan + tugas aplikasi baru berulang tanpa mengulang seluruh lesson).
+- **Review:** interval 1-3-7-14-30-60; satu Review Item per Concept; jenis bergiliran `recall` (1/7/30) dan `application` (3/14/60); prompt dari lesson (fallback item lama); lulus naik tingkat, gagal reset 1 hari + kembali `recall`.
+- **Feedback:** skor 1–4 + `what_right`, `what_wrong`, `explanation`, `reference_answer`, `next_step`; UI menampilkan koreksi mengajar lengkap. Self-check tetap ada dan dapat memenuhi gerbang saat AI gagal, tetapi kedua gerbang tetap wajib. Quick check/warmup tidak memakai self-check.
+- **Tutor chat:** tombol “Tanya tutor” membawa snapshot sementara di `sessionStorage` (Concept, ringkasan lesson, soal, jawaban, feedback) sebagai `context` opsional ke chat; tidak disimpan di riwayat/DB dan tidak mengubah syarat mastery.
+- **Migrasi aditif:** `0002_learning_engine.sql`; purpose usage `lesson`; `review_items.kind`; `session_answers.feedback_detail`; data lama aman. E2E lokal AI nyata lulus sampai `mastered` + review H+1. Production sudah dimigrasi dan di-deploy (Worker version `0e26e3a9-29a0-4c58-8546-9f60fcf01a81`) serta smoke test lolos (Access, export, integrasi OpenClaw).
+
+### Sudah dikunci (Ronde 5 — sumber referensi, 24 Des 2026)
+
+- **Riset per Concept (lazy, sekali):** saat mini-lesson pertama sebuah Concept dibuat, backend menjalankan riset Tavily satu kali (`concepts.researched_at`): 1 query artikel dari judul + objective (maks 3 halaman diambil) + 1 query video `"<judul> youtube tutorial"`. Hasil digabung ke `sources`/`concept_sources` tanpa duplikat URL (sumber lama dipertahankan); gagal/kosong tetap ditandai sudah diriset dan tidak diulang otomatis. Tanpa Tavily → tidak ada sumber, lesson tetap dibuat.
+- **Jenis sumber:** `sources.kind` = `article` | `video`. Video hanya URL YouTube kanonik (watch/youtu.be/shorts/embed/live) yang diverifikasi via YouTube oEmbed (judul + channel); kandidat yang gagal verifikasi dilewati tanpa menggagalkan riset artikel. Sumber video adalah referensi tontonan — prompt melarang mengutip isi/transkrip video ke explanation, contoh, atau quote lesson. Lesson maks 5 sumber unik, video diutamakan bila ada.
+- **Validasi sumber:** AI hanya boleh mengutip URL dari sumber Concept (maks 5, quote ≤600); di luar itu output invalid → retry/fallback. Feedback penilaian (teach-back/aplikasi) membawa sumber Concept yang sama.
+- **Sumber chat:** tool `search_web` mengumpulkan sumber nyata (unik, maks 5 per pesan) ke state tool; sumber disimpan di `chat_messages.sources` (JSON) bersama jawaban, bukan diekstrak dari teks AI, dan dikembalikan saat riwayat dimuat; pesan Telegram lama default `[]`.
+- **UI:** komponen `SourceList` (badge Artikel/Video, domain/publisher, kutipan singkat, empty state "Sumber tidak tersedia") dipakai di mini-lesson, feedback, chat (selalu tampil untuk balasan asisten), dan Roadmap.
+- **Migrasi aditif:** `0003_reference_sources.sql` (`concepts.researched_at`, `sources.kind` default `article`, `chat_messages.sources` default `[]`); data lama aman. Tes: `tests/research.test.ts`, `tests/lesson.test.ts`, `tests/chat.test.ts`, `tests/db.test.ts` (total 20 file / 143 tes).
+
 ### Belum dikunci
 
 - **Adapter Telegram bawaan app** untuk pengguna tanpa OpenClaw (di luar v0.1; ditinjau ulang setelah rilis).

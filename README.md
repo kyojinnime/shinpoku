@@ -8,18 +8,22 @@ Aplikasi belajar harian personal (PWA) yang mengubah goal belajar menjadi roadma
 - Riset web opsional via Tavily; tanpa key app tetap jalan dan AI tidak mengarang sumber.
 - Tidak ada code runner, bot Telegram bawaan app, cron Worker, APK, atau pembayaran di v0.1.
 
-Status: **Phase 0–6 selesai di lokal** — scaffold/CI/shell dua tema, D1 + enkripsi, Settings/provider, adapter AI + fallback + budget/usage, tes koneksi provider, riset Tavily opsional, generate roadmap + UI onboarding/Roadmap, review scheduler + sesi harian + penilaian AI + self-check + UI Today, chat streaming + tools + proposal roadmap + UI chat, endpoint integrasi OpenClaw + skill/cron/script/CLI, export JSON, header keamanan + PWA/service worker, dan `bun run setup`.
+Status: **Phase 0–8 (Ronde 5) selesai di lokal** — scaffold/CI/shell dua tema, D1 + enkripsi, Settings/provider, adapter AI + fallback + budget/usage, tes koneksi provider, riset Tavily opsional, generate roadmap + UI onboarding/Roadmap, review scheduler + sesi harian + penilaian AI + self-check + UI Today, **upgrade learning engine “belajar dulu, baru diuji”** (mini-lesson lazy per Concept + fallback, quick check, mastery dua gerbang teach-back + aplikasi, retry, review rotasi recall/aplikasi, feedback terstruktur, tutor chat berkonteks), **sumber referensi** (riset Tavily per Concept + verifikasi video YouTube via oEmbed, jenis sumber artikel/video, sumber di lesson/feedback/chat/Roadmap via `SourceList`, migrasi `0003_reference_sources.sql`), chat streaming + tools + proposal roadmap + UI chat, endpoint integrasi OpenClaw + skill/cron/script/CLI, export JSON, header keamanan + PWA/service worker, dan `bun run setup`.
 
-Repo GitHub public: `https://github.com/kyojinnime/shinpoku` (CI hijau). **Production aktif** di `https://shinpoku.zeniku-kyojinnime.workers.dev` di belakang Cloudflare Access (login One-time PIN untuk pemilik; service token `OpenClaw` untuk mesin) dengan D1 production `shinpoku` yang sudah dimigrasi. Data production masih kosong: setelah login OTP pertama, isi provider AI + API key di Pengaturan lalu buat goal di Onboarding. Skill OpenClaw tersalin ke `~/.openclaw/workspace/skills/shinpoku`; kredensial production untuk script OpenClaw ada di `.dev.vars.openclaw` (lokal, tidak di-commit), dan cron Telegram belum didaftarkan (butuh `chat_id` pemilik). Uji `/context` dari script OpenClaw ke URL production sudah 200; `/today` masih 404 sampai goal production dibuat.
+Repo GitHub public: `https://github.com/kyojinnime/shinpoku` (CI hijau). **Production aktif** di `https://shinpoku.zeniku-kyojinnime.workers.dev` di belakang Cloudflare Access (login One-time PIN untuk pemilik; service token `OpenClaw` untuk mesin) dengan D1 production `shinpoku` yang sudah dimigrasi termasuk `0002_learning_engine.sql`; Worker versi `0e26e3a9-29a0-4c58-8546-9f60fcf01a81` sudah membawa learning engine “belajar dulu, baru diuji”. Smoke test production lolos (Access 302/200, export 200 tanpa secret + `concept_lessons`, integrasi OpenClaw 401/200). Data production tetap milik pemilik: isi provider AI + API key di Pengaturan lalu buat goal di Onboarding bila belum. Skill OpenClaw tersalin ke `~/.openclaw/workspace/skills/shinpoku`; kredensial production untuk script OpenClaw ada di `.dev.vars.openclaw` (lokal, tidak di-commit), dan cron Telegram belum didaftarkan (butuh `chat_id` pemilik).
 
 ## Fitur
 
-- **Onboarding & roadmap**: goal → roadmap berversi dengan konsep, prasyarat, alasan, kriteria mastery, dan sumber; AI generate JSON tervalidasi (retry sekali).
-- **Sesi harian**: recall review jatuh tempo (interleaved antar konsep), satu konsep baru, teach-back, umpan balik AI berbasis rubrik; jika AI gagal menilai, jawaban tersimpan dan user bisa self-check dengan rubrik.
-- **Review terjadwal**: interval 1, 3, 7, 14, 30, 60 hari; gagal mengulang interval.
+- **Onboarding & roadmap**: goal → roadmap berversi dengan konsep, objective terukur, prasyarat, alasan, kriteria mastery, dan sumber; AI generate JSON tervalidasi (retry sekali). Riset Tavily opsional menyertakan artikel dan video YouTube terverifikasi (oEmbed) sebagai sumber berjenis `article`/`video`.
+- **Sumber per Concept (ronde 5)**: riset Tavily lazy sekali per Concept saat mini-lesson pertama dibuat (query artikel dari judul + objective, plus query video YouTube) dengan bukti `researched_at`; sumber digabung tanpa duplikat, video hanya referensi tontonan (tidak dikutip ke lesson), lesson/feedback menampilkan `SourceList` dengan badge Artikel/Video; tanpa Tavily atau gagal riset, UI menampilkan "Sumber tidak tersedia" dan AI tidak mengarang sumber.
+- **Chat dengan sumber nyata**: tool `search_web` mengumpulkan maksimal 5 sumber unik per pesan, disimpan di `chat_messages.sources`, ditampilkan di balasan asisten dan riwayat — bukan hasil ekstraksi teks AI.
+- **Sesi harian — belajar dulu, baru diuji**: review due campuran `recall`/`application` (interleaved, maks 10) → mini-lesson lazy per Concept (tujuan, penjelasan, contoh benar langkah demi langkah, miskonsepsi, quick check, sumber) → quick check berulang tanpa skor → teach-back (2 percobaan, retry dengan re-teach sudut berbeda) → tugas aplikasi (2 percobaan) → umpan balik AI terstruktur (`what_right`, `what_wrong`, `explanation`, `reference_answer`, `next_step`).
+- **Mastery dua gerbang**: Concept `mastered` hanya jika teach-back **dan** tugas aplikasi lulus (skor ≥3/4). Gagal teach-back dua kali → `learning` dan besok memakai sudut penjelasan berbeda; gagal aplikasi saja → besok ringkasan + tugas aplikasi baru tanpa mengulang seluruh lesson. Fallback self-check tetap ada untuk kedua gerbang; mini-lesson fallback jujur dipakai saat AI gagal dan dicoba di-upgrade pada sesi berikutnya.
+- **Review terjadwal**: interval 1, 3, 7, 14, 30, 60 hari; jenis bergiliran `recall` (1/7/30) dan `application` (3/14/60). Lulus naik satu tingkat; gagal reset 1 hari. Satu Review Item per Concept; prompt diambil dari mini-lesson (fallback item lama untuk Concept lama).
+- **Tutor chat berkonteks**: tombol “Tanya tutor” di lesson/feedback/gagal membawa snapshot Concept, ringkasan lesson, soal, jawaban, dan feedback ke Chat; chat tidak mengubah syarat mastery.
 - **Chat in-app**: streaming SSE, konteks ringkasan bergulir + 10 pesan terakhir + potongan roadmap; tool `search_web`, `fetch_page`, `propose_roadmap_update` (maks 3 langkah tool/pesan, `search_web` maks 2/pesan).
-- **Proposal roadmap**: usulan dari chat atau Telegram disimpan `pending`; Terapkan menaikkan versi roadmap, Tolak tidak mengubah apa pun.
-- **Provider & budget**: multi-provider dengan prioritas + fallback, harga model bisa diedit, budget cap bulanan (peringatan 80%, blokir 100%), catat usage tiap panggilan.
+- **Proposal roadmap**: usulan dari chat atau Telegram disimpan `pending`; Terapkan menaikkan versi roadmap, Tolak tidak mengubah apa pun. Perubahan isi Concept menghapus cache lesson dan bukti teach-back-nya; reorder tidak menghapus cache.
+- **Provider & budget**: multi-provider dengan prioritas + fallback, harga model bisa diedit, budget cap bulanan (peringatan 80%, blokir 100%), catat usage tiap panggilan termasuk purpose `lesson`.
 - **Integrasi OpenClaw**: `/api/integration/*` dengan Bearer `INTEGRATION_TOKEN` (timing-safe) + rate limit 60/menit; chat Telegram masuk timeline dengan badge Telegram; skill, contoh cron, dan CLI di `openclaw/` — panduan di [docs/openclaw.md](docs/openclaw.md).
 - **Privasi**: key API tidak pernah dikirim balik ke browser; export data JSON tanpa secret.
 
@@ -27,7 +31,8 @@ Repo GitHub public: `https://github.com/kyojinnime/shinpoku` (CI hijau). **Produ
 
 ```
 Browser (PWA React + Vite) ──/api/*──▶ Cloudflare Worker (Hono)
-                                           ├─ D1 (goals, roadmaps, concepts, sessions,
+                                           ├─ D1 (goals, roadmaps, concepts,
+                                           │      concept_lessons, sessions,
                                            │      review_items, chat_messages, proposals, usage, settings)
                                            ├─ AI adapter (OpenAI-compatible / Anthropic) + fallback + budget
                                            └─ Tavily (opsional) + URL guard
@@ -97,9 +102,9 @@ OpenClaw memegang Telegram, cron pengingat, dan chat Telegram; Shinpoku menyedia
 
 ## Biaya & privasi
 
-- **Budget**: cap bulanan default $5 (bisa diubah di Pengaturan), peringatan di 80%, panggilan AI diblokir di 100%. Setiap panggilan AI tercatat di `usage_records` (token + estimasi biaya berdasarkan harga model di provider).
+- **Budget**: cap bulanan default $5 (bisa diubah di Pengaturan), peringatan di 80%, panggilan AI diblokir di 100%. Setiap panggilan AI tercatat di `usage_records` (token + estimasi biaya berdasarkan harga model di provider), termasuk pembuatan mini-lesson (`lesson`) dan penilaian (`feedback`).
 - **OpenCode Go**: jika memakai langganan Go, biaya tambahan app $0 tetapi limit Go dibagi dengan OpenClaw. Fallback otomatis ke provider aktif lain dengan prioritas berikutnya bila provider gagal.
-- **Tavily**: gratis 1.000 credit/bulan; tanpa key riset web `available:false` dan AI diminta jujur tidak punya akses web.
+- **Tavily**: gratis 1.000 credit/bulan; tanpa key riset web `available:false` dan AI diminta jujur tidak punya akses web. Riset per Concept memakai 1 pencarian artikel + 1 pencarian video (plus maks 3 halaman) sekali per Concept saat mini-lesson pertama dibuat, dan pencarian chat memakai jatah `search_web` (maks 2/pesan).
 - **Privasi**: API key AI dan key Tavily dienkripsi AES-GCM (kunci turunan `APP_SECRET`) di D1, tidak pernah dikirim ke browser; export `/api/export` mengecualikan ciphertext, key, token, dan secret.
 
 ## Troubleshooting
@@ -110,6 +115,7 @@ OpenClaw memegang Telegram, cron pengingat, dan chat Telegram; Shinpoku menyedia
 - **HTTP 401 di `/api/integration/*`**: periksa `INTEGRATION_TOKEN`; di production pastikan header `CF-Access-Client-Id` dan `CF-Access-Client-Secret` ikut dikirim.
 - **HTTP 429**: rate limit endpoint (integrasi 60/menit, chat 30/menit); tunggu sesuai `Retry-After`.
 - **Chat menjawab tanpa riset**: isi Tavily API key di Pengaturan; tanpa itu tool `search_web` mengembalikan `available:false`.
+- **"Sumber tidak tersedia" di lesson/Concept**: Concept itu belum/tidak mendapat sumber saat riset per Concept (Tavily belum diisi, hasil kosong, atau gagal); riset tidak diulang otomatis karena `researched_at` sudah terisi. Concept baru akan diriset saat sesi pertamanya dibuka.
 - **Budget penuh**: panggilan AI diblokir sampai bulan berikutnya (zona waktu di Pengaturan) atau budget dinaikkan.
 
 ## Struktur

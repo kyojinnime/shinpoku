@@ -87,6 +87,43 @@ Task detail (acceptance criteria + verifikasi) ada di `tasks/todo.md`.
 
 **Checkpoint G (rilis):** CI hijau di GitHub, URL `workers.dev` terlindungi Access, integrasi OpenClaw dites pemilik, README akurat.
 
+## Phase 7 — Upgrade learning engine: belajar dulu, baru diuji
+
+**Keputusan kunci (hasil grilling):**
+- `Mastered` = teach-back lulus **dan** aplikasi lulus (skor ≥3/4). Review pertama H+1.
+- Mini-lesson AI lazy per Concept, tersimpan di `concept_lessons`, fallback jujur bertanda dan dicoba upgrade pada sesi berikutnya; sumber hanya dari `concept_sources`.
+- Re-teach memakai output grader yang sama (`explanation` + `next_step`), tanpa panggilan AI tambahan.
+- Gagal teach-back 2× → `learning`, varian lesson baru besok. Gagal aplikasi saja → bukti teach-back disimpan; besok ringkasan + tugas aplikasi baru berulang.
+- Review berotasi `recall`/`application` mengikuti interval; prompt dari lesson, fallback item lama.
+- Self-check tetap dapat memenuhi gerbang mastery; quick check tidak berskor.
+- “Tanya tutor” membawa snapshot konteks sementara di `sessionStorage`, dikirim sebagai `context` opsional ke chat.
+
+- [x] Task 25: Migrasi aditif `0002_learning_engine.sql` (`objective`, `concept_lessons`, `review_items.kind`, `feedback_detail`, purpose `lesson`) + data lama aman
+- [x] Task 26: Skema lesson zod + validasi sumber + fallback + upgrade + invalidasi cache oleh proposal
+- [x] Task 27: Engine sesi baru (quick check, teach-back retry, aplikasi, mastery dua gerbang, lanjutan app-only) + rotasi review
+- [x] Task 28: Feedback terstruktur + prompt baru + grader + konteks tutor chat + export `concept_lessons`
+- [x] Task 29: UI lesson/quick check/feedback/retry/recap/tutor context + tes Vitest + E2E provider nyata + dokumentasi
+
+**Checkpoint H:** tes, lint, typecheck, build hijau; E2E lokal satu sesi penuh dengan AI nyata (lesson → quick check → teach-back → aplikasi → mastered + review H+1), konsol bersih, dua tema, 390px tanpa overflow. **Production:** migrasi D1 `0002_learning_engine.sql` diterapkan, Worker `shinpoku` di-deploy (version `0e26e3a9-29a0-4c58-8546-9f60fcf01a81`), smoke test Access 302/200, export 200 tanpa secret + `concept_lessons`, integrasi `/context` 401/200 dan `/today` 200.
+
+## Phase 8 — Sumber referensi: riset per Concept, video YouTube, sumber chat (Ronde 5)
+
+**Keputusan kunci (hasil grilling):**
+- Riset per Concept lazy sekali saat mini-lesson pertama dibuat (`concepts.researched_at`), 1 query artikel (judul + objective, maks 3 halaman) + 1 query video; video YouTube diverifikasi via oEmbed dan hanya referensi tontonan (tidak dikutip ke lesson).
+- Sumber divalidasi terhadap `concept_sources` (maks 5 unik, quote ≤600); feedback penilaian membawa sumber Concept; chat menyimpan sumber nyata dari tool `search_web` di `chat_messages.sources` (maks 5 unik, bukan dari teks AI).
+- `SourceList` dipakai di lesson, feedback, chat (selalu tampil untuk balasan asisten), dan Roadmap; migrasi `0003_reference_sources.sql` aditif.
+- Wrap-up: docs disinkronkan, E2E AI + Tavily nyata (goal lokal + onboarding goal baru Python dasar + chat `search_web`), commit kode+tes lalu commit docs, deploy production (migrasi 0003 → Worker → smoke test), lalu commit docs production.
+
+- [x] Task 30: Migrasi `0003_reference_sources.sql` + `concepts.researched_at` + `sources.kind` + `chat_messages.sources` + tes
+- [x] Task 31: Riset per Concept + verifikasi video YouTube via oEmbed + batas halaman + dedupe sumber + tes
+- [x] Task 32: Sumber Concept di lesson & validasi kutipan + aturan video di prompt + sumber feedback/review + tes
+- [x] Task 33: Sumber chat dari tool `search_web` (maks 5 unik, disimpan + riwayat) + prompt aturan sumber + tes
+- [x] Task 34: UI `SourceList` di lesson, feedback, chat, Roadmap + dokumentasi (README, brief, plan, todo, glossary)
+- [x] Task 35: Verifikasi lokal: gate (`lint`, `typecheck`, `test`, `build`) + E2E browser AI + Tavily nyata (goal lokal, onboarding Python dasar, chat `search_web`; dua tema, 390px, konsol bersih)
+- [ ] Task 36: Deploy production: migrasi `0003_reference_sources.sql`, deploy Worker, smoke test production, catat versi + status
+
+**Checkpoint I:** gate hijau, E2E lokal nyata lulus (sumber artikel/video/chat tampil, "Sumber tidak tersedia" jujur saat kosong), commit + push ke GitHub (CI hijau), migrasi `0003_reference_sources.sql` + Worker production aktif, smoke test production lolos, status dicatat di README/brief/todo.
+
 ## Risks and Mitigations
 
 | Risiko                                                           | Dampak        | Mitigasi                                                                                           |

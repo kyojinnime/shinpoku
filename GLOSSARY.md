@@ -19,19 +19,35 @@ Rencana belajar terurut untuk sebuah **Goal**, berisi **Concept** beserta relasi
 _Avoid_: kurikulum, syllabus, path, silabus
 
 **Concept**:
-Satu unit pemahaman dalam **Roadmap** dengan alasan pentingnya, kriteria **Mastery**, dan **Source**.
+Satu unit pemahaman dalam **Roadmap** dengan tujuan terukur (**Objective**), alasan pentingnya, kriteria **Mastery**, dan **Source**.
 _Avoid_: materi, topik, lesson, bab
+
+**Objective**:
+Tujuan belajar terukur milik sebuah **Concept**: apa yang bisa dijelaskan atau dilakukan **Owner** setelah menguasainya.
+_Avoid_: target, output, hasil akhir
 
 **Prerequisite**:
 Relasi antar-**Concept** di mana satu konsep harus dikuasai sebelum konsep lain tersedia.
 _Avoid_: dependency, syarat
 
 **Mastery**:
-Bukti pemahaman sebuah **Concept** dari jawaban, **Teach-back**, atau tugas — bukan sekadar membaca. Status konsep: `locked`, `available`, `learning`, `mastered`.
+Bukti pemahaman sebuah **Concept** yang mensyaratkan **Teach-back** lulus **dan** **Application Task** lulus (masing-masing skor ≥3/4). Status konsep: `locked`, `available`, `learning`, `mastered`.
 _Avoid_: selesai, progress, completion
 
+**Mini-lesson**:
+Materi belajar per **Concept** yang memuat **Objective**, penjelasan, contoh benar langkah demi langkah, miskonsepsi umum, **Quick Check**, prompt **Teach-back**, **Application Task**, prompt review aplikasi, dan sumber. Dibuat sekali lalu dipakai ulang.
+_Avoid_: modul, bab, slide
+
+**Quick Check**:
+Pertanyaan cek pemahaman singkat setelah **Mini-lesson** dengan umpan balik dan penjelasan langsung. Tanpa skor dan tidak dihitung untuk **Mastery**.
+_Avoid_: kuis, ujian, tes
+
+**Application Task**:
+Tugas menerapkan **Concept** pada situasi baru, dinilai AI dengan rubrik dan jawaban acuan. Salah satu dari dua syarat **Mastery**.
+_Avoid_: proyek, PR, tugas akhir
+
 **Source**:
-Rujukan (URL, judul, publisher, waktu diambil, kutipan) yang mendasari sebuah **Concept**.
+Rujukan tervalidasi (URL, judul, domain/publisher, waktu diambil, kutipan singkat, jenis `article`/`video`) yang mendasari sebuah **Concept**, jawaban chat, atau umpan balik penilaian. Hanya berasal dari hasil riset/tool nyata; jika tidak ada, UI menampilkan "Sumber tidak tersedia".
 _Avoid_: referensi, link, sitasi
 
 **Roadmap Proposal**:
@@ -41,29 +57,29 @@ _Avoid_: saran, draft, usulan roadmap
 ## Latihan harian
 
 **Session**:
-Sesi belajar harian untuk satu **Goal**: **Recall** item jatuh tempo, satu **Concept** baru, tugas atau **Teach-back**, umpan balik AI, lalu jadwalkan review berikutnya. Dibuat lazy saat **Owner** membuka app.
+Sesi belajar harian untuk satu **Goal**: review due, **Mini-lesson** satu **Concept**, **Quick Check**, **Teach-back**, **Application Task**, umpan balik AI, lalu selesaikan atau jadwalkan review berikutnya. Dibuat lazy saat **Owner** membuka app.
 _Avoid_: lesson, pertemuan, kelas
 
-**Recall**:
-Menjawab **Review Item** yang jatuh tempo tanpa melihat materi; item dicampur antar-**Concept**.
+**Review**:
+Menjawab **Review Item** yang jatuh tempo tanpa melihat materi; item dicampur antar-**Concept**. Jenisnya bergiliran: `recall` pada interval 1/7/30 hari dan `application` pada interval 3/14/60 hari.
 _Avoid_: kuis, quiz, latihan soal
 
 **Review Item**:
-Prompt beserta rubrik atau jawaban acuan untuk satu **Concept**, dengan jadwal `due`, interval (1, 3, 7, 14, 30, 60 hari), `reps`, `lapses`, dan hasil terakhir.
+Prompt beserta rubrik atau jawaban acuan untuk satu **Concept** (satu item per Concept), dengan jadwal `due`, interval (1, 3, 7, 14, 30, 60 hari), jenis `recall`/`application`, `reps`, `lapses`, dan hasil terakhir. Gagal mereset interval ke 1 hari; lulus naik satu tingkat.
 _Avoid_: kartu, flashcard, card, tugas
 
 **Teach-back**:
-Menjelaskan sebuah **Concept** dengan kata sendiri sebagai bukti **Mastery**.
+Menjelaskan sebuah **Concept** dengan kata sendiri sebagai salah satu bukti **Mastery**. Boleh retry sekali di sesi yang sama; gagal dua kali membuat **Concept** tetap `learning` dan besok memakai sudut penjelasan berbeda.
 _Avoid_: ringkasan, resume, menjelaskan ulang
 
 **Session Answer**:
-Jawaban **Owner** atas tugas atau **Teach-back** dalam sebuah **Session**, beserta skor 1–4 dan umpan balik AI.
+Jawaban **Owner** atas **Review**, **Teach-back**, atau **Application Task** dalam sebuah **Session**, beserta skor 1–4, umpan balik AI terstruktur (`what_right`, `what_wrong`, `explanation`, `reference_answer`, `next_step`), atau hasil self-check.
 _Avoid_: jawaban, submission, attempt
 
 ## Komunikasi & operasi
 
 **Chat Message**:
-Pesan dalam percakapan bebas dengan channel `app` atau `telegram`.
+Pesan dalam percakapan bebas dengan channel `app` atau `telegram`, plus daftar **Source** dari tool web (`sources`) untuk jawaban asisten.
 _Avoid_: pesan, message, history
 
 **OpenClaw**:

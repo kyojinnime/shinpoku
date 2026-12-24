@@ -546,3 +546,227 @@ Konvensi: setiap task selesai jika acceptance criteria terpenuhi dan verifikasi 
 - [x] Deploy + Access aktif; smoke test lolos. (Access app + policy email OTP + service token OpenClaw; smoke test production via service token lolos; login OTP di browser diverifikasi pemilik)
 - [ ] OpenClaw di perangkat user dites (minimal `/context` dan `/today`). (skill tersalin ke `~/.openclaw/workspace/skills/shinpoku`; script `context` ke production 200; `/today` menunggu goal production + `chat_id` cron)
 - [x] Catatan risiko tersisa ditulis di brief.
+
+---
+
+## Phase 7 — Upgrade learning engine (belajar dulu, baru diuji)
+
+## Task 25: Migrasi D1 learning engine
+
+**Description:** `migrations/0002_learning_engine.sql`: tambah `concepts.objective`, `teach_back_passed`, `lesson_variant`; tabel `concept_lessons` (content JSON, `is_fallback`, `needs_regeneration`, `variant`); kolom `review_items.kind` (`recall`/`application`) dengan backfill dari interval; perluas `session_answers.kind` (`application`) + `feedback_detail`; perluas `usage_records.purpose` (`lesson`). Tabel dengan CHECK lama dibangun ulang tanpa menghapus data.
+
+**Acceptance criteria:**
+- [x] Migrasi diterapkan ke D1 lokal dan test pool; data lama tetap ada.
+- [x] `bun run db:migrate:local` dan `bun run setup` idempoten.
+- [x] Tabel/kolom baru teruji lewat `tests/db.test.ts` dan tes fitur.
+
+**Verification:**
+- [x] `bun run db:migrate:local` (applied `0002_learning_engine.sql`).
+- [x] `bun run test` (db, lesson, today, review, export, chat, goals-roadmap).
+
+**Dependencies:** Task 4, Task 15
+**Files likely touched:** `migrations/0002_learning_engine.sql`, `tests/reset-db.ts`, `tests/db.test.ts`
+**Estimated scope:** Medium
+
+---
+
+## Task 26: Mini-lesson schema, fallback, upgrade, invalidasi proposal
+
+**Description:** `src/worker/lib/lesson-schema.ts` (zod strict) + `src/worker/services/lesson.ts`: generate lazy, validasi zod + retry sekali, sumber hanya dari `concept_sources`, fallback jujur bertanda, upgrade pada sesi berikutnya, regenerasi sudut berbeda, recap + tugas aplikasi baru. Proposal `update_concept` (title/objective/why/mastery_criteria) menghapus cache lesson dan bukti teach-back; reorder tidak.
+
+**Acceptance criteria:**
+- [x] Lesson valid tersimpan di `concept_lessons`, dipakai ulang tanpa panggilan AI baru.
+- [x] Output invalid 2× → fallback dengan `quick_check` kosong dan tanpa URL karangan; `usage_records.purpose='lesson'` tercatat.
+- [x] Fallback dapat di-upgrade pada sesi berikutnya; proposal menghapus cache + bukti teach-back.
+
+**Verification:**
+- [x] `bun run test tests/lesson.test.ts`.
+- [x] `bun run test tests/goals-roadmap.test.ts` (objective) dan `tests/chat.test.ts` (proposal).
+
+**Dependencies:** Task 25
+**Files likely touched:** `src/worker/lib/lesson-schema.ts`, `src/worker/services/lesson.ts`, `src/worker/services/prompts.ts`, `src/worker/services/roadmap.ts`, `src/worker/services/proposals.ts`, `src/worker/lib/proposal-schema.ts`, `src/worker/lib/roadmap-schema.ts`, `tests/lesson.test.ts`, `tests/goals-roadmap.test.ts`
+**Estimated scope:** Large
+
+---
+
+## Task 27: Engine sesi dua gerbang + rotasi review
+
+**Description:** `session.ts`: review due campuran jenis (interleaved maks 10) → lesson → quick check (validasi server, tanpa skor) → teach-back (maks 2, retry dengan arahan sudut berbeda) → aplikasi (maks 2) → mastery hanya jika keduanya lulus; review pertama H+1. Gagal teach-back 2×: sesi selesai, `learning`, `lesson_variant++`, `needs_regeneration=1`. Gagal aplikasi saja: bukti teach-back disimpan; sesi besok mode `application_only` dengan recap + tugas baru. Self-check tetap tersedia untuk kedua gerbang. Review lulus naik interval + rotasi jenis; gagal reset 1 hari + `recall`.
+
+**Acceptance criteria:**
+- [x] Tidak ada pertanyaan sebelum lesson+contoh (kecuali warmup tanpa nilai/quick check tetap setelah lesson).
+- [x] Mastery hanya setelah teach-back + aplikasi lulus; review pertama H+1 `recall`.
+- [x] Retry teach-back/aplikasi di sesi sama; gagal kedua memicu kelanjutan yang benar; review gagal reset 1 hari.
+
+**Verification:**
+- [x] `bun run test tests/today.test.ts tests/review.test.ts`.
+- [x] E2E lokal dengan AI nyata: lesson → 2 quick check → teach-back gagal/retry (lalu simulasi sesi besok varian baru) → teach-back lulus → aplikasi lulus skor 4/4 → konsep `mastered`, review H+1 `recall`.
+
+**Dependencies:** Task 25, Task 26
+**Files likely touched:** `src/worker/services/session.ts`, `src/worker/services/grading.ts`, `src/worker/lib/review.ts`, `src/worker/routes/today.ts`, `src/shared/session.ts`, `src/shared/roadmap.ts`, `src/worker/lib/schemas.ts`, `tests/today.test.ts`, `tests/review.test.ts`
+**Estimated scope:** Large
+
+---
+
+## Task 28: Feedback terstruktur, konteks tutor chat, export
+
+**Description:** Grader zod 1–4 + `what_right`, `what_wrong`, `explanation`, `reference_answer`, `next_step` (temperature 0.2, max token cukup); simpan di `session_answers.feedback_detail`. `POST /api/chat` menerima `context` opsional tervalidasi untuk tutor, disisipkan ke system prompt tanpa disimpan. Export menyertakan `concept_lessons`.
+
+**Acceptance criteria:**
+- [x] Feedback tersimpan dan dikembalikan lengkap; self-check tetap jalan saat AI gagal/budget habis.
+- [x] Konteks tutor memengaruhi prompt chat tetapi tidak tersimpan sebagai pesan dan tidak mengubah mastery.
+- [x] Export tanpa secret tetap utuh dan memuat `concept_lessons`.
+
+**Verification:**
+- [x] `bun run test tests/today.test.ts tests/chat.test.ts tests/export.test.ts`.
+
+**Dependencies:** Task 26
+**Files likely touched:** `src/worker/services/grading.ts`, `src/worker/services/prompts.ts`, `src/worker/services/chat.ts`, `src/worker/routes/chat.ts`, `src/worker/services/export.ts`, `src/worker/lib/schemas.ts`, `src/shared/chat.ts`, `src/shared/usage.ts`, `tests/chat.test.ts`, `tests/export.test.ts`
+**Estimated scope:** Medium
+
+---
+
+## Task 29: UI learning engine + verifikasi
+
+**Description:** `LessonPanel` (objective, warmup opsional, penjelasan, contoh benar + kode/output, miskonsepsi, sumber, quick check berulang), `FeedbackPanel` (feedback mengajar lengkap, jawaban acuan, langkah lanjut, retry, self-check, Tanya tutor), alur sesi baru + recap mode app-only, ChatPage kartu konteks `sessionStorage`, Roadmap/Today menampilkan objective, CSS memakai token existing.
+
+**Acceptance criteria:**
+- [x] Alur sesi lengkap tanpa dead end pada desktop dan 390px; loading/error/empty state tersedia.
+- [x] Tombol Tanya tutor membawa konteks dan tampil di Chat; kartu bisa ditutup.
+- [x] Dua tema, konsol bersih, tanpa overflow 390px; dokumentasi (README, GLOSSARY, tasks) diperbarui.
+
+**Verification:**
+- [x] `bun run typecheck`, `bun run lint`, `bun run test` (20 file, 132 tes), `bun run build`.
+- [x] `agent-browser` lokal: satu sesi penuh AI nyata (mastered + review H+1), quick check salah/coba lagi, teach-back retry, aplikasi skor 4/4, Tanya tutor + chat nyata, konsol bersih, terang/gelap, 390px overflow 0 pada Today/Roadmap/Chat/Pengaturan.
+- [x] Deploy production setelah konfirmasi pemilik: migrasi D1 `0002_learning_engine.sql` diterapkan; Worker version `0e26e3a9-29a0-4c58-8546-9f60fcf01a81`; smoke test production: root tanpa Access 302 ke halaman login, root dengan service token 200, `/api/export` 200 (`concept_lessons` ada, tanpa secret/CSP/no-store), `/api/integration/context` tanpa Bearer 401 / dengan Bearer 200, `/api/integration/today` 200; `cf d1 migrations list` kosong (semua diterapkan).
+
+**Dependencies:** Task 27, Task 28
+**Files likely touched:** `src/client/components/session-flow.tsx`, `src/client/components/lesson-panel.tsx`, `src/client/components/feedback-panel.tsx`, `src/client/screens/today-page.tsx`, `src/client/screens/roadmap-page.tsx`, `src/client/screens/chat-page.tsx`, `src/client/lib/api.ts`, `src/client/lib/format.ts`, `src/client/lib/tutor-context.ts`, `src/client/components/proposal-list.tsx`, `src/client/styles/app.css`
+**Estimated scope:** Large
+
+---
+
+## Phase 8 — Sumber referensi: riset per Concept, video YouTube, sumber chat (Ronde 5)
+
+## Task 30: Migrasi D1 sumber referensi
+
+**Description:** `migrations/0003_reference_sources.sql`: `concepts.researched_at`, `sources.kind` (`article`/`video`, default `article`, CHECK), `chat_messages.sources` (JSON default `[]`). Aditif, data lama tetap ada dan default aman.
+
+**Acceptance criteria:**
+- [x] Migrasi diterapkan di D1 lokal dan test pool; data lama aman.
+- [x] Default `article` dan `[]` teruji lewat `tests/db.test.ts`.
+
+**Verification:**
+- [x] `bun run test tests/db.test.ts`; state D1 lokal mencatat `0003_reference_sources.sql`.
+
+**Dependencies:** Task 25
+**Files likely touched:** `migrations/0003_reference_sources.sql`, `tests/db.test.ts`
+**Estimated scope:** Small
+
+---
+
+## Task 31: Riset per Concept + verifikasi video YouTube
+
+**Description:** `research.ts`: query artikel per Concept (judul + objective) + query video `"<judul> youtube tutorial"`; kandidat video hanya URL YouTube kanonik (watch/youtu.be/shorts/embed/live) yang diverifikasi via YouTube oEmbed (judul + channel); kandidat gagal dilewati tanpa menggagalkan riset artikel; `conceptResearchQueries`; `researchTopic` menerima `videoQuery`. `roadmap.ts`: `saveConceptSources` menggabungkan sumber tanpa duplikat URL (update metadata sumber yang ada), `getConceptSources`. `lesson.ts`: `researchConceptIfNeeded` menjalankan riset lazy sekali per Concept (`researched_at`), maks 3 halaman, hasil disimpan ke `sources`/`concept_sources`; gagal/kosong tetap ditandai dan tidak diulang; tanpa Tavily tidak ada sumber.
+
+**Acceptance criteria:**
+- [x] Video YouTube hanya disimpan setelah oEmbed valid; video gagal verifikasi tidak menggagalkan artikel.
+- [x] Riset per Concept hanya jalan sekali (penanda `researched_at`), tidak menduplikasi URL, sumber lama dipertahankan.
+- [x] Tanpa Tavily / Tavily gagal total → lesson tetap dibuat tanpa sumber, tanpa riset ulang.
+
+**Verification:**
+- [x] `bun run test tests/research.test.ts tests/lesson.test.ts`.
+
+**Dependencies:** Task 30, Task 26
+**Files likely touched:** `src/worker/services/research.ts`, `src/worker/services/roadmap.ts`, `src/worker/services/lesson.ts`, `src/shared/research.ts`, `src/shared/roadmap.ts`, `tests/research.test.ts`, `tests/lesson.test.ts`
+**Estimated scope:** Medium
+
+---
+
+## Task 32: Sumber di lesson, feedback, dan prompt
+
+**Description:** Lesson hanya boleh mengutip URL dari `concept_sources` (maks 5 unik, quote ≤600, video diutamakan bila ada lewat `selectConceptSources`); prompt memberitahu daftar sumber yang boleh dikutip, melarang mengarang URL, dan melarang mengutip isi/transkrip video (video referensi tontonan). Feedback penilaian teach-back/aplikasi membawa sumber Concept yang sama (`feedbackSources`), termasuk review.
+
+**Acceptance criteria:**
+- [x] Output lesson dengan URL di luar sumber Concept ditolak; >5 atau duplikat ditolak; aturan video ada di prompt.
+- [x] Feedback/review membawa sumber Concept yang sama tanpa riset atau panggilan AI tambahan.
+
+**Verification:**
+- [x] `bun run test tests/lesson.test.ts tests/today.test.ts`.
+
+**Dependencies:** Task 31
+**Files likely touched:** `src/worker/lib/lesson-schema.ts`, `src/worker/services/prompts.ts`, `src/worker/services/lesson.ts`, `src/worker/services/session.ts`, `tests/lesson.test.ts`, `tests/today.test.ts`
+**Estimated scope:** Medium
+
+---
+
+## Task 33: Sumber chat nyata dari tool `search_web`
+
+**Description:** `chat-tools.ts`: `executeChatTool` mengumpulkan sumber hasil `search_web` ke state (unik, maks 5 per pesan; quote dipotong). `chat.ts`: sumber disimpan di `chat_messages.sources` (JSON) bersama jawaban asisten (bukan ekstraksi teks AI), dikirim di event `done` dan `GET /api/chat/messages` (divalidasi ulang saat dibaca, default `[]` untuk pesan lama/Telegram). Prompt chat memuat aturan sumber.
+
+**Acceptance criteria:**
+- [x] Sumber tersimpan dari tool nyata, muncul di event `done` dan riwayat; tanpa `search_web` tetap `[]`.
+- [x] Dedupe dan batas 5 sumber lintas panggilan `search_web` dalam satu pesan.
+
+**Verification:**
+- [x] `bun run test tests/chat.test.ts`.
+
+**Dependencies:** Task 31
+**Files likely touched:** `src/worker/services/chat-tools.ts`, `src/worker/services/chat.ts`, `src/worker/services/prompts.ts`, `src/shared/chat.ts`, `tests/chat.test.ts`
+**Estimated scope:** Medium
+
+---
+
+## Task 34: UI `SourceList` + dokumentasi
+
+**Description:** Komponen `SourceList` (badge Artikel/Video, domain/publisher, kutipan singkat, empty state "Sumber tidak tersedia") dipakai di `LessonPanel`, `FeedbackPanel`, `ChatBubble` (selalu tampil untuk balasan asisten), dan `RoadmapPage` (menggantikan markup sumber lama; pesan lama "Tavily tidak aktif" dihapus). Dokumentasi: README, `shinpoku-brief.md` (Ronde 5), `tasks/plan.md`, `tasks/todo.md`, `GLOSSARY.md`.
+
+**Acceptance criteria:**
+- [x] Semua permukaan sumber memakai `SourceList`; Roadmap menampilkan badge jenis + empty state.
+- [x] Dokumen mencatat keputusan Ronde 5 dan status jujur (production dictatat setelah deploy).
+
+**Verification:**
+- [x] `bun run lint && bun run typecheck && bun run build`.
+- [x] Review diff dokumen.
+
+**Dependencies:** Task 32, Task 33
+**Files likely touched:** `src/client/components/source-list.tsx`, `src/client/components/lesson-panel.tsx`, `src/client/components/feedback-panel.tsx`, `src/client/screens/chat-page.tsx`, `src/client/screens/roadmap-page.tsx`, `src/client/styles/app.css`, `README.md`, `shinpoku-brief.md`, `tasks/plan.md`, `tasks/todo.md`, `GLOSSARY.md`
+**Estimated scope:** Medium
+
+---
+
+## Task 35: Verifikasi lokal ronde referensi
+
+**Description:** Gate lokal (`lint`, `typecheck`, `test`, `build`) + E2E browser dengan AI dan Tavily nyata: (a) goal lokal yang ada — buka Today, sesi Concept available "map: Mengubah Setiap Elemen" memicu riset per Concept + lesson + sumber (Artikel/Video sesuai hasil nyata) → quick check → teach-back → aplikasi sampai `mastered`; (b) goal baru dari Onboarding "Python dasar" (pemula, 20 menit/hari, 5 hari/minggu) → roadmap + sumber; (c) Chat minta pencarian web yang memicu `search_web` → sumber tampil di balasan dan riwayat; cek Roadmap `SourceList`, chat empty state, dua tema, 390px tanpa overflow, konsol bersih. Key Tavily diisi pemilik lewat Settings lokal.
+
+**Acceptance criteria:**
+- [x] Gate lokal hijau (`lint`, `typecheck`, `test`, `build`).
+- [x] E2E nyata berhasil untuk goal lokal, onboarding Python dasar, dan chat bersumber; tidak ada console error/overflow 390px.
+- [x] Bug yang ditemukan diperbaiki dan dites ulang. (Tidak ada bug kode baru; API key OpenCode Go lokal sempat expired dan sudah diganti pemilik.)
+
+**Verification:**
+- [x] `bun run lint && bun run typecheck && bun run test && bun run build` (109 file lint ok, 20 file / 143 tes lulus).
+- [x] `agent-browser`: goal lokal `Map, Filter, Reduce untuk Data Harian` — review recall (self-check karena key lama expired), lesson `map: Mengubah Setiap Elemen` dengan riset per Concept (`researched_at` terisi, 1 sumber Video YouTube terverifikasi oEmbed + 3 Artikel), quick check 2/2, teach-back lulus, tugas aplikasi lulus → `mastered`, review pertama `recall` H+1 (2026-12-25), sumber tampil di lesson/feedback; onboarding `Dasar Python untuk Skrip Pengolah Data Harian` (pemula, 20/5) → roadmap v1 6 konsep + 12 sumber Artikel; chat `search_web` → 5 sumber unik tersimpan di `chat_messages.sources` dan tampil di balasan; konsol bersih, dua tema (terang/gelap), overflow 0 di 390px (Roadmap/Today/Chat/Pengaturan).
+
+**Dependencies:** Task 34
+**Files likely touched:** (perbaikan bila ada), `tasks/todo.md`
+**Estimated scope:** Medium
+
+---
+
+## Task 36: Commit, push, deploy production, smoke test
+
+**Description:** Commit 1: semua kode + tes Phase 7 dan Ronde 5. Commit 2: dokumentasi. Push ke GitHub dan tunggu CI hijau. Dengan konfirmasi pemilik: terapkan migrasi `0003_reference_sources.sql` ke D1 production, deploy Worker, smoke test production (tanpa login 302 ke OTP; dengan service token root 200, `/api/export` 200 berisi `concept_lessons` + kolom baru tanpa secret, `/api/integration/context` 401/200, `/api/integration/today` 200), catat versi Worker + status di README/brief/plan/todo, lalu commit 3 docs production dan push.
+
+**Acceptance criteria:**
+- [ ] Commit kode + commit docs + commit docs production ada di GitHub; CI hijau.
+- [ ] Migrasi `0003_reference_sources.sql` diterapkan di D1 production dan Worker baru aktif.
+- [ ] Smoke test production lolos dan status dicatat di dokumen.
+
+**Verification:**
+- [ ] `git status` bersih setelah push; cek CI/`gh run`.
+- [ ] Smoke test production via service token (`.dev.vars.openclaw`).
+
+**Dependencies:** Task 35
+**Files likely touched:** `README.md`, `shinpoku-brief.md`, `tasks/plan.md`, `tasks/todo.md`
+**Estimated scope:** Medium (operasional, butuh konfirmasi user)
