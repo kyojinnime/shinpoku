@@ -120,9 +120,9 @@ Task detail (acceptance criteria + verifikasi) ada di `tasks/todo.md`.
 - [x] Task 33: Sumber chat dari tool `search_web` (maks 5 unik, disimpan + riwayat) + prompt aturan sumber + tes
 - [x] Task 34: UI `SourceList` di lesson, feedback, chat, Roadmap + dokumentasi (README, brief, plan, todo, glossary)
 - [x] Task 35: Verifikasi lokal: gate (`lint`, `typecheck`, `test`, `build`) + E2E browser AI + Tavily nyata (goal lokal, onboarding Python dasar, chat `search_web`; dua tema, 390px, konsol bersih)
-- [ ] Task 36: Deploy production: migrasi `0003_reference_sources.sql`, deploy Worker, smoke test production, catat versi + status
+- [x] Task 36: Deploy production: migrasi `0003_reference_sources.sql`, deploy Worker, smoke test production, catat versi + status
 
-**Checkpoint I:** gate hijau, E2E lokal nyata lulus (sumber artikel/video/chat tampil, "Sumber tidak tersedia" jujur saat kosong), commit + push ke GitHub (CI hijau), migrasi `0003_reference_sources.sql` + Worker production aktif, smoke test production lolos, status dicatat di README/brief/todo.
+**Checkpoint I:** gate hijau, E2E lokal nyata lulus (sumber artikel/video/chat tampil, "Sumber tidak tersedia" jujur saat kosong), commit + push ke GitHub (CI hijau), migrasi `0003_reference_sources.sql` + Worker production aktif, smoke test production lolos, status dicatat di README/brief/todo. **Production (24 Des 2026):** migrasi `0003_reference_sources.sql` diterapkan, Worker version `2f01995b-80a2-4f96-9fb8-fa0c1485ad86`, smoke test Access 302/200, export 200 + `concept_lessons` tanpa secret, integrasi `context` 401/200, `today` 200, `research` 200 `available:true`.
 
 ## Risks and Mitigations
 

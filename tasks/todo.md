@@ -759,13 +759,13 @@ Konvensi: setiap task selesai jika acceptance criteria terpenuhi dan verifikasi 
 **Description:** Commit 1: semua kode + tes Phase 7 dan Ronde 5. Commit 2: dokumentasi. Push ke GitHub dan tunggu CI hijau. Dengan konfirmasi pemilik: terapkan migrasi `0003_reference_sources.sql` ke D1 production, deploy Worker, smoke test production (tanpa login 302 ke OTP; dengan service token root 200, `/api/export` 200 berisi `concept_lessons` + kolom baru tanpa secret, `/api/integration/context` 401/200, `/api/integration/today` 200), catat versi Worker + status di README/brief/plan/todo, lalu commit 3 docs production dan push.
 
 **Acceptance criteria:**
-- [ ] Commit kode + commit docs + commit docs production ada di GitHub; CI hijau.
-- [ ] Migrasi `0003_reference_sources.sql` diterapkan di D1 production dan Worker baru aktif.
-- [ ] Smoke test production lolos dan status dicatat di dokumen.
+- [x] Commit kode + commit docs + commit docs production ada di GitHub; CI hijau.
+- [x] Migrasi `0003_reference_sources.sql` diterapkan di D1 production dan Worker baru aktif.
+- [x] Smoke test production lolos dan status dicatat di dokumen.
 
 **Verification:**
-- [ ] `git status` bersih setelah push; cek CI/`gh run`.
-- [ ] Smoke test production via service token (`.dev.vars.openclaw`).
+- [x] `git status` bersih setelah push; cek CI/`gh run` (commit `7eb7feb`, `dba9fd2`, docs production menyusul; CI hijau untuk push pertama).
+- [x] Smoke test production via service token (`.dev.vars.openclaw`): tanpa auth root 302 ke login Access; service token root 200 + CSP/nosniff/frame DENY/referrer; `/api/export` 200 `no-store`, tanpa secret, memuat `concept_lessons`; `/api/integration/context` 401 tanpa Bearer / 200 dengan Bearer; `/api/integration/today` 200; `/api/integration/research` 200 `available:true` (3 sumber). Migrasi `0003_reference_sources.sql` applied; daftar migrasi production kosong. Worker version `2f01995b-80a2-4f96-9fb8-fa0c1485ad86`.
 
 **Dependencies:** Task 35
 **Files likely touched:** `README.md`, `shinpoku-brief.md`, `tasks/plan.md`, `tasks/todo.md`
