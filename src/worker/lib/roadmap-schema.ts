@@ -113,9 +113,24 @@ function semanticReason(
   return null;
 }
 
+function dedupeSources(
+  sources: RoadmapDraft["concepts"][number]["sources"]
+): RoadmapDraft["concepts"][number]["sources"] {
+  const seen = new Set<string>();
+  return sources.filter((source) => {
+    if (seen.has(source.url)) {
+      return false;
+    }
+    seen.add(source.url);
+    return true;
+  });
+}
+
 /**
  * Validasi draft roadmap dari AI: bentuk (zod) + aturan semantik
  * (urutan prasyarat, judul unik, sumber hanya dari hasil riset).
+ * URL sumber duplikat dalam satu konsep didedupe agar output AI yang mengulang
+ * URL yang sama tidak menggagalkan seluruh pembuatan roadmap.
  */
 export function validateRoadmapDraft(
   raw: unknown,
@@ -129,9 +144,16 @@ export function validateRoadmapDraft(
       .join("; ");
     return { ok: false, reason: `Skema JSON tidak sesuai (${detail})` };
   }
-  const reason = semanticReason(parsed.data, allowedSourceUrls);
+  const draft: RoadmapDraft = {
+    ...parsed.data,
+    concepts: parsed.data.concepts.map((concept) => ({
+      ...concept,
+      sources: dedupeSources(concept.sources),
+    })),
+  };
+  const reason = semanticReason(draft, allowedSourceUrls);
   if (reason) {
     return { ok: false, reason };
   }
-  return { ok: true, draft: parsed.data };
+  return { ok: true, draft };
 }

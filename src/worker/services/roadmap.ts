@@ -26,7 +26,7 @@ import { researchTopic } from "./research";
 
 const DEFAULT_MINUTES_PER_DAY = 20;
 const DEFAULT_DAYS_PER_WEEK = 5;
-const ROADMAP_MAX_TOKENS = 4096;
+const ROADMAP_MAX_TOKENS = 6144;
 const ROADMAP_TEMPERATURE = 0.3;
 const ROADMAP_ATTEMPTS = 2;
 const RESEARCH_SEARCHES = 3;

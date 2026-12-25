@@ -42,7 +42,7 @@ Aturan wajib:
 - why: 1-2 kalimat tentang kenapa konsep itu penting untuk goal ini (bukan definisi buku teks).
 - mastery_criteria: 2-3 kriteria penguasaan yang bisa dibuktikan lewat jawaban, tugas, atau menjelaskan dengan kata sendiri. Bukan "membaca bab" atau "menonton video".
 - goal_title: 3-8 kata, spesifik. summary: 1-2 kalimat gambaran perjalanan belajar.
-- sources: HANYA boleh memakai URL dari daftar "Sumber riset yang boleh dikutip" di pesan pengguna (maksimal 2 sumber per konsep, quote maksimal 240 karakter dan diambil dari kutipan yang diberikan). Jangan pernah mengarang URL.
+- sources: HANYA boleh memakai URL dari daftar "Sumber riset yang boleh dikutip" di pesan pengguna (maksimal 2 sumber per konsep, quote maksimal 240 karakter dan diambil dari kutipan yang diberikan; setiap URL hanya boleh muncul sekali dalam satu konsep, jangan menduplikasi URL yang sama). Jangan pernah mengarang URL.
 - Jika daftar sumber riset kosong atau tidak ada akses riset web: sources WAJIB [] untuk semua konsep, dan jangan mengklaim materi terbaru.
 - Jangan menambah field lain di luar struktur di atas.`;
 

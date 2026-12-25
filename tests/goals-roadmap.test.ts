@@ -2,6 +2,7 @@ import { SELF } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { encryptSecret } from "../src/worker/lib/crypto";
+import { validateRoadmapDraft } from "../src/worker/lib/roadmap-schema";
 import { resetDatabase } from "./reset-db";
 
 const API = "http://example.com/api";
@@ -327,7 +328,7 @@ describe("POST /api/goals & GET /api/roadmap", () => {
     );
     expect(call.body).toMatchObject({
       model: "deepseek-v4.1-flash",
-      max_tokens: 4096,
+      max_tokens: 6144,
       temperature: 0.3,
       stream: false,
     });
@@ -337,6 +338,9 @@ describe("POST /api/goals & GET /api/roadmap", () => {
     }>;
     expect(messages[0].role).toBe("system");
     expect(messages[0].content).toContain("HANYA satu objek JSON valid");
+    expect(messages[0].content).toContain(
+      "setiap URL hanya boleh muncul sekali dalam satu konsep"
+    );
     expect(messages[1].content).toContain(
       "Bisa menulis fungsi generik TypeScript"
     );
@@ -646,5 +650,38 @@ describe("POST /api/goals & GET /api/roadmap", () => {
     expect(((await res.json()) as { error: { code: string } }).error.code).toBe(
       "roadmap_not_found"
     );
+  });
+});
+
+describe("validateRoadmapDraft", () => {
+  it("mendedupe URL sumber duplikat dalam satu konsep tanpa menggagalkan validasi", () => {
+    const url = "https://developer.mozilla.org/docs/Generics";
+    const draft = JSON.parse(JSON.stringify(validDraft)) as typeof validDraft;
+    draft.concepts[0].sources = [
+      { url, quote: "Kutipan pertama" },
+      { url, quote: "Kutipan duplikat" },
+    ];
+    const result = validateRoadmapDraft(draft, new Set([url]));
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.draft.concepts[0].sources).toEqual([
+        { url, quote: "Kutipan pertama" },
+      ]);
+    }
+  });
+
+  it("menolak URL sumber yang tidak berasal dari hasil riset", () => {
+    const draft = JSON.parse(JSON.stringify(validDraft)) as typeof validDraft;
+    draft.concepts[0].sources = [
+      { url: "https://contoh.example/karangan", quote: "Karangan" },
+    ];
+    const result = validateRoadmapDraft(
+      draft,
+      new Set(["https://developer.mozilla.org/docs/Generics"])
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.reason).toContain("tidak berasal dari hasil riset");
+    }
   });
 });
