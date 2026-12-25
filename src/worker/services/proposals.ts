@@ -9,7 +9,7 @@ import { allRows, firstRow, newId, nowIso, runQuery } from "../db";
 import type { Env } from "../env";
 import type { ProposalOperation } from "../lib/proposal-schema";
 import { roadmapPatchSchema } from "../lib/proposal-schema";
-import { getActiveRoadmap } from "./roadmap";
+import { completeRoadmapIfAllMastered, getRoadmapById } from "./roadmap";
 
 export class ProposalError extends Error {
   readonly code: string;
@@ -378,6 +378,31 @@ async function applyPatch(
   );
 }
 
+async function assertRoadmapActive(
+  db: D1Database,
+  roadmapId: string
+): Promise<void> {
+  const row = await firstRow<{ goal_status: string; status: string }>(
+    db,
+    "SELECT r.status, g.status AS goal_status FROM roadmaps r JOIN goals g ON g.id = r.goal_id WHERE r.id = ?",
+    roadmapId
+  );
+  if (!row) {
+    throw new ProposalError(
+      "roadmap_not_found",
+      "Roadmap tidak ditemukan.",
+      404
+    );
+  }
+  if (row.status !== "active" || row.goal_status !== "active") {
+    throw new ProposalError(
+      "roadmap_not_active",
+      "Roadmap sudah selesai atau diarsipkan.",
+      409
+    );
+  }
+}
+
 export async function createProposal(
   db: D1Database,
   input: {
@@ -387,6 +412,7 @@ export async function createProposal(
     summary: string;
   }
 ): Promise<RoadmapProposalDto> {
+  await assertRoadmapActive(db, input.roadmapId);
   // Validasi penuh saat dibuat agar error ID/judul langsung kembali ke AI/OpenClaw.
   await buildPatchPlan(db, input.roadmapId, input.patch);
   const id = newId();
@@ -415,19 +441,26 @@ export async function createProposal(
 
 export async function listProposals(
   db: D1Database,
-  status: ProposalStatus | "all" = "pending"
+  status: ProposalStatus | "all" = "pending",
+  roadmapId?: string
 ): Promise<RoadmapProposalDto[]> {
-  const rows =
-    status === "all"
-      ? await allRows<ProposalRow>(
-          db,
-          "SELECT * FROM roadmap_proposals ORDER BY created_at DESC, rowid DESC"
-        )
-      : await allRows<ProposalRow>(
-          db,
-          "SELECT * FROM roadmap_proposals WHERE status = ? ORDER BY created_at DESC, rowid DESC",
-          status
-        );
+  const conditions: string[] = [];
+  const params: string[] = [];
+  if (status !== "all") {
+    conditions.push("status = ?");
+    params.push(status);
+  }
+  if (roadmapId) {
+    conditions.push("roadmap_id = ?");
+    params.push(roadmapId);
+  }
+  const where =
+    conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+  const rows = await allRows<ProposalRow>(
+    db,
+    `SELECT * FROM roadmap_proposals ${where} ORDER BY created_at DESC, rowid DESC`,
+    ...params
+  );
   return rows.map(toProposalDto);
 }
 
@@ -462,6 +495,7 @@ export async function approveProposal(
   id: string
 ): Promise<{ proposal: RoadmapProposalDto; roadmap: RoadmapDto | null }> {
   const row = await requirePendingProposal(env.DB, id);
+  await assertRoadmapActive(env.DB, row.roadmap_id);
   const patch = parsePatch(row.patch);
   if (!patch) {
     throw new ProposalError(
@@ -471,6 +505,7 @@ export async function approveProposal(
     );
   }
   await applyPatch(env.DB, row.roadmap_id, patch, row.id, nowIso());
+  await completeRoadmapIfAllMastered(env.DB, row.roadmap_id);
   const updated = await firstRow<ProposalRow>(
     env.DB,
     "SELECT * FROM roadmap_proposals WHERE id = ?",
@@ -478,7 +513,7 @@ export async function approveProposal(
   );
   return {
     proposal: toProposalDto(updated ?? row),
-    roadmap: await getActiveRoadmap(env.DB),
+    roadmap: await getRoadmapById(env.DB, row.roadmap_id),
   };
 }
 

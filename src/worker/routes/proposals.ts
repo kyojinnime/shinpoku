@@ -40,7 +40,8 @@ proposalsRoutes.get("/", async (c) =>
   c.json({
     proposals: await listProposals(
       c.env.DB,
-      parseStatus(c.req.query("status"))
+      parseStatus(c.req.query("status")),
+      c.req.query("roadmapId")?.trim() || undefined
     ),
   })
 );

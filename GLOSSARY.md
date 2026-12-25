@@ -18,6 +18,18 @@ _Avoid_: target, objective
 Rencana belajar terurut untuk sebuah **Goal**, berisi **Concept** beserta relasi **Prerequisite**-nya.
 _Avoid_: kurikulum, syllabus, path, silabus
 
+**Roadmap Aktif**:
+**Roadmap** yang masih berjalan; maksimal tiga sekaligus, masing-masing punya satu **Session** per hari. Satu **Goal** aktif hanya punya satu **Roadmap** aktif.
+_Avoid_: goal aktif, roadmap berjalan
+
+**Roadmap Terpilih**:
+Satu **Roadmap Aktif** yang menjadi konteks **Chat** dan target default **Roadmap Proposal**. **Roadmap** baru otomatis terpilih; jika **Roadmap Terpilih** selesai atau diarsipkan, pilihan pindah ke **Roadmap Aktif** terbaru yang tersisa atau kosong bila tidak ada.
+_Avoid_: roadmap utama, roadmap default, current roadmap
+
+**Roadmap Selesai**:
+**Roadmap** yang keluar dari **Today**: selesai otomatis saat semua **Concept**-nya `mastered`, atau diarsipkan manual oleh **Owner**. **Review** terjadwalnya berhenti ditagih, tetapi datanya tetap tersimpan dan ikut export.
+_Avoid_: roadmap arsip, goal selesai, roadmap lama
+
 **Concept**:
 Satu unit pemahaman dalam **Roadmap** dengan tujuan terukur (**Objective**), alasan pentingnya, kriteria **Mastery**, dan **Source**.
 _Avoid_: materi, topik, lesson, bab
@@ -57,7 +69,7 @@ _Avoid_: saran, draft, usulan roadmap
 ## Latihan harian
 
 **Session**:
-Sesi belajar harian untuk satu **Goal**: review due, **Mini-lesson** satu **Concept**, **Quick Check**, **Teach-back**, **Application Task**, umpan balik AI, lalu selesaikan atau jadwalkan review berikutnya. Dibuat lazy saat **Owner** membuka app.
+Sesi belajar harian untuk satu **Roadmap Aktif**: review due, **Mini-lesson** satu **Concept**, **Quick Check**, **Teach-back**, **Application Task**, umpan balik AI, lalu selesaikan atau jadwalkan review berikutnya. Dibuat lazy saat **Owner** membuka app.
 _Avoid_: lesson, pertemuan, kelas
 
 **Review**:

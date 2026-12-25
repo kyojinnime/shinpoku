@@ -4,6 +4,8 @@ export type ConceptStatus = "locked" | "available" | "learning" | "mastered";
 
 export type GoalStatus = "active" | "archived";
 
+export type FinishedReason = "completed" | "manual";
+
 export interface GoalInput {
   daysPerWeek?: number;
   level: GoalLevel;
@@ -50,16 +52,32 @@ export interface ConceptDto {
   why: string;
 }
 
-export interface RoadmapDto {
+export interface RoadmapSummaryDto {
   approvedAt: string | null;
-  concepts: ConceptDto[];
   createdAt: string;
-  goal: GoalDto;
+  finishedReason: FinishedReason | null;
   goalId: string;
   id: string;
   status: string;
   summary: string;
   version: number;
+}
+
+export interface RoadmapDto extends RoadmapSummaryDto {
+  concepts: ConceptDto[];
+  goal: GoalDto;
+}
+
+export interface RoadmapListItemDto {
+  goal: GoalDto;
+  progress: { mastered: number; total: number };
+  roadmap: RoadmapSummaryDto;
+}
+
+export interface RoadmapListDto {
+  active: RoadmapListItemDto[];
+  finished: RoadmapListItemDto[];
+  selectedRoadmapId: string | null;
 }
 
 export interface CreateGoalResult {

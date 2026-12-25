@@ -1,5 +1,6 @@
 import type { FormEvent, RefObject } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router";
 import type {
   ChatMessageDto,
   ChatStreamEvent,
@@ -15,6 +16,7 @@ const TOOL_LABELS: Record<string, string> = {
   search_web: "Mencari di web…",
   fetch_page: "Membuka halaman…",
   propose_roadmap_update: "Menyiapkan usulan roadmap…",
+  open_onboarding: "Menyiapkan Onboarding…",
 };
 
 function formatTime(iso: string): string {
@@ -54,6 +56,7 @@ interface StreamHandlerContext {
     sources: ChatMessageDto["sources"]
   ) => void;
   fullText: { value: string };
+  onOnboarding: (outcome: string) => void;
   setSendError: (value: string | null) => void;
   setStreamText: (value: string) => void;
   setToolStatus: (value: string | null) => void;
@@ -83,11 +86,16 @@ function handleStreamEvent(
     context.fullText.value,
     streamEvent.sources
   );
+  if (streamEvent.onboardingOutcome) {
+    context.onOnboarding(streamEvent.onboardingOutcome);
+  }
 }
 
 function useChat() {
+  const navigate = useNavigate();
   const [messages, setMessages] = useState<ChatMessageDto[]>([]);
   const [proposals, setProposals] = useState<RoadmapProposalDto[]>([]);
+  const [selectedTitle, setSelectedTitle] = useState<string | null>(null);
   const [tutorContext, setTutorContext] = useState<TutorChatContextDto | null>(
     () => readTutorContext()
   );
@@ -104,12 +112,17 @@ function useChat() {
     setLoading(true);
     setLoadError(null);
     try {
-      const [nextMessages, nextProposals] = await Promise.all([
+      const [nextMessages, nextProposals, nextRoadmaps] = await Promise.all([
         api.getChatMessages(),
         api.getProposals(),
+        api.getRoadmaps(),
       ]);
+      const selected = nextRoadmaps.active.find(
+        (item) => item.roadmap.id === nextRoadmaps.selectedRoadmapId
+      );
       setMessages(nextMessages);
       setProposals(nextProposals);
+      setSelectedTitle(selected?.goal.title ?? null);
     } catch (caught) {
       setLoadError(formatApiError(caught));
     } finally {
@@ -165,6 +178,9 @@ function useChat() {
         (streamEvent) => {
           handleStreamEvent(streamEvent, {
             fullText,
+            onOnboarding: (outcome) => {
+              navigate(`/onboarding?outcome=${encodeURIComponent(outcome)}`);
+            },
             setSendError,
             setStreamText,
             setToolStatus,
@@ -207,6 +223,7 @@ function useChat() {
     loading,
     proposals,
     refreshProposals,
+    selectedTitle,
     sendError,
     sending,
     endRef,
@@ -320,6 +337,7 @@ export function ChatPage() {
     loading,
     proposals,
     refreshProposals,
+    selectedTitle,
     sendError,
     sending,
     endRef,
@@ -344,6 +362,11 @@ export function ChatPage() {
         Tanya konsep, minta contoh, atau minta usulan perubahan roadmap. Pesan
         Telegram dari OpenClaw muncul di timeline ini dengan badge Telegram.
       </p>
+      {selectedTitle ? (
+        <div className="chip-row">
+          <span className="chip">Roadmap terpilih: {selectedTitle}</span>
+        </div>
+      ) : null}
 
       {tutorContext ? (
         <TutorContextCard

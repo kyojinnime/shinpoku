@@ -22,6 +22,7 @@ const SAFE_SETTING_KEYS = new Set([
   "active_provider_id",
   "chat_summary",
   "chat_summary_count",
+  "selected_roadmap_id",
 ]);
 
 export interface ExportPayload {

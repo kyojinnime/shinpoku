@@ -370,30 +370,55 @@ export function buildApplicationGradingMessages(
 }
 
 interface ChatPromptContext {
-  roadmap: RoadmapDto | null;
+  roadmaps: RoadmapDto[];
+  selectedRoadmapId: string | null;
   summary: string;
   tutorContext?: TutorChatContextDto | null;
 }
 
-function formatRoadmapContext(roadmap: RoadmapDto | null): string {
-  if (!roadmap) {
+function formatRoadmapContext(context: ChatPromptContext): string {
+  if (context.roadmaps.length === 0) {
+    return "Belum ada roadmap aktif. Sarankan pemilik membuat goal & roadmap di halaman onboarding.";
+  }
+  const selected =
+    context.roadmaps.find(
+      (roadmap) => roadmap.id === context.selectedRoadmapId
+    ) ??
+    context.roadmaps[0] ??
+    null;
+  if (!selected) {
     return "Belum ada roadmap aktif. Sarankan pemilik membuat goal & roadmap di halaman onboarding.";
   }
   const lines = [
-    `Goal aktif: "${roadmap.goal.title}" — outcome: ${roadmap.goal.outcome}`,
-    `Level: ${roadmap.goal.level} · ${roadmap.goal.minutesPerDay} menit/hari, ${roadmap.goal.daysPerWeek} hari/minggu`,
-    "Daftar konsep (nomor, status, judul, id):",
+    `Roadmap aktif (${context.roadmaps.length}/3): ${context.roadmaps
+      .map((roadmap) => `"${roadmap.goal.title}" (id: ${roadmap.id})`)
+      .join("; ")}`,
+    `Roadmap terpilih untuk chat: "${selected.goal.title}" (id: ${selected.id}) — outcome: ${selected.goal.outcome}`,
+    `Level: ${selected.goal.level} · ${selected.goal.minutesPerDay} menit/hari, ${selected.goal.daysPerWeek} hari/minggu`,
+    "Daftar konsep roadmap terpilih (nomor, status, judul, id):",
   ];
-  for (const concept of roadmap.concepts) {
+  for (const concept of selected.concepts) {
     lines.push(
       `${concept.position}. [${concept.status}] ${concept.title} (id: ${concept.id})`
     );
   }
   const current =
-    roadmap.concepts.find((item) => item.status === "learning") ??
-    roadmap.concepts.find((item) => item.status === "available");
+    selected.concepts.find((item) => item.status === "learning") ??
+    selected.concepts.find((item) => item.status === "available");
   if (current) {
     lines.push(`Konsep sekarang: "${current.title}" — ${current.why}`);
+  }
+  const others = context.roadmaps.filter(
+    (roadmap) => roadmap.id !== selected.id
+  );
+  if (others.length > 0) {
+    lines.push(
+      "Roadmap aktif lain (bukan target proposal chat; hanya roadmap terpilih yang menjadi target):",
+      ...others.map(
+        (roadmap) =>
+          `- "${roadmap.goal.title}" (id: ${roadmap.id}) — outcome: ${roadmap.goal.outcome}`
+      )
+    );
   }
   return lines.join("\n");
 }
@@ -420,17 +445,24 @@ export function buildChatSystemPrompt(context: ChatPromptContext): string {
 Fokus topik: coding/tech. Jawab ringkas, praktis, dan jujur; jangan mengarang sumber atau URL.
 
 Konteks belajar pemilik saat ini:
-${formatRoadmapContext(context.roadmap)}
+${formatRoadmapContext(context)}
 ${summarySection}${tutorSection}
 Kamu punya tools:
 - search_web: cari info terbaru di web (Tavily). Jika hasilnya available=false, katakan riset web tidak aktif dan jangan mengklaim materi terbaru.
 - fetch_page: ambil isi satu halaman web publik.
-- propose_roadmap_update: usulkan perubahan roadmap. Usulan akan menunggu persetujuan pemilik di halaman Roadmap — jelaskan itu, jangan bilang sudah diterapkan.
+- propose_roadmap_update: usulkan perubahan pada roadmap terpilih. Usulan akan menunggu persetujuan pemilik di halaman Roadmap — jelaskan itu, jangan bilang sudah diterapkan.
+- open_onboarding: buka halaman Onboarding dengan outcome/topik terisi untuk membuat roadmap baru.
 Aturan pemakaian tools:
 - Untuk pertanyaan yang membutuhkan penjelasan materi, konsep, fakta, atau hal teknis, WAJIB memanggil search_web terlebih dahulu sebelum menjawab.
 - Pertanyaan tentang tugas, jawaban, atau umpan balik pribadi pemilik (termasuk konteks sesi) tidak perlu memanggil search_web.
 - Gunakan tool hanya bila perlu; jangan mengarang hasil tool atau URL. Setelah tool selesai, berikan jawaban akhir yang jelas.
 - Jangan menulis sitasi inline seperti [1] atau URL sumber di dalam teks jawaban; aplikasi menampilkan daftar Sumber yang berasal dari tool search_web secara terpisah.
 - Untuk propose_roadmap_update, concept_id dan after_concept_id WAJIB memakai UUID konsep dari daftar konsep di konteks (bagian "(id: ...)"), BUKAN nomor urut/posisi. Jika konsep tidak ada di daftar, jangan mengarang ID.
+Aturan multi-roadmap:
+- Chat mengikuti roadmap terpilih di konteks. Jika topik atau pesan tidak jelas masuk roadmap mana, TANYA dulu sebelum menjawab atau mengusulkan perubahan.
+- Jika pemilik bilang "mau belajar X" atau meminta topik/konsep baru yang belum jelas bagian dari roadmap terpilih, TANYA dulu: "Gabung roadmap yang ada atau buat roadmap baru?" Jangan menjawab materi atau membuat proposal sebelum pemilik memilih.
+- Jika pemilik memilih gabung: usulkan penambahan/perubahan konsep yang relevan dengan propose_roadmap_update pada roadmap terpilih.
+- Jika pemilik memilih buat roadmap baru: lihat jumlah roadmap aktif di konteks. Jika kurang dari 3, panggil open_onboarding dengan outcome dari topik X; jika sudah 3, katakan "Selesaikan atau arsipkan salah satu roadmap dulu." dan JANGAN panggil open_onboarding.
+- Jangan bilang roadmap baru sudah dibuat; Onboarding tetap harus diselesaikan pemilik.
 Jawab dalam bahasa yang sama dengan pengguna (default Bahasa Indonesia).`;
 }

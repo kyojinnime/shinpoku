@@ -814,3 +814,111 @@ Konvensi: setiap task selesai jika acceptance criteria terpenuhi dan verifikasi 
 **Dependencies:** Task 37
 **Files likely touched:** `docs/security-backlog.md`, `README.md`, `shinpoku-brief.md`, `tasks/plan.md`, `tasks/todo.md`, `openclaw/skills/shinpoku/SKILL.md`, `docs/openclaw.md`
 **Estimated scope:** Medium (operasional, butuh konfirmasi user)
+
+---
+
+## Phase 10 — Multi-roadmap harian (maks 3 aktif) (25 Des 2026)
+
+### Task 39: Migrasi & layanan multi-roadmap (limit 3, terpilih, arsip, auto-selesai)
+
+**Description:** `migrations/0004_multi_roadmap.sql` aditif: `roadmaps.finished_reason TEXT CHECK (finished_reason IN ('completed','manual'))` + backfill arsip lama ke `manual`. `roadmap.ts`: `MAX_ACTIVE_ROADMAPS=3`, `listActiveRoadmaps`, `getActiveRoadmapById`, `getRoadmapById`, `countActiveRoadmaps`, `assertActiveRoadmapSlot`, `getSelectedRoadmapId`/`getSelectedRoadmap`/`selectRoadmap` (setting `selected_roadmap_id`, fallback roadmap aktif terbaru), `archiveRoadmap` (manual), `completeRoadmapIfAllMastered` (otomatis), `listRoadmapsOverview`; `terminalRoadmapStatements` menandai goals/roadmaps `archived` + reject proposal pending. `createGoalWithRoadmap` cek slot sebelum AI dan sebelum batch, lalu upsert `selected_roadmap_id` ke roadmap baru. Route: `GET /api/roadmaps`, `GET /api/roadmap?roadmapId=`, `POST /api/roadmaps/:id/select`, `POST /api/roadmaps/:id/archive`; `proposals.ts`: create/approve menolak roadmap non-aktif, approve memakai `getRoadmapById` + `completeRoadmapIfAllMastered`, `listProposals` filter `roadmapId` opsional; `session.ts`: `finalizeApplicationAnswer` menandai selesai otomatis + reject pending saat Concept terakhir mastered; `export.ts` menyertakan `selected_roadmap_id` (non-secret).
+
+**Acceptance criteria:**
+- [x] Goal ke-4 ditolak `409 active_roadmap_limit` dengan pesan "Selesaikan atau arsipkan salah satu roadmap dulu." tanpa memanggil AI/menyimpan data; arsip membebaskan slot.
+- [x] Roadmap baru otomatis terpilih; pindah roadmap via select; fallback ke roadmap aktif terbaru saat terpilih selesai/arsip; `null` bila tidak ada aktif.
+- [x] Arsip manual & auto-selesai (semua Concept mastered, termasuk lewat proposal remove) menandai `archived` + `finished_reason`; keluar dari Today; review tidak ditagih; data & review tetap ada di export; proposal pending auto-rejected; approve/create untuk roadmap non-aktif ditolak.
+- [x] `finished_reason` punya CHECK valid; migrasi 0004 diterapkan lokal.
+
+**Verification:**
+- [x] `bun run db:migrate:local` → applied `0004_multi_roadmap.sql` (lokal).
+- [x] `bun run test tests/multi-roadmap.test.ts tests/today.test.ts tests/db.test.ts` (semua lulus; termasuk 6 tes multi-roadmap + DB CHECK).
+- [x] `bun run test` (21 file / 155 tes lulus setelah perubahan).
+
+**Dependencies:** Phase 9
+**Files likely touched:** `migrations/0004_multi_roadmap.sql`, `src/worker/services/roadmap.ts`, `src/worker/services/proposals.ts`, `src/worker/services/session.ts`, `src/worker/services/export.ts`, `src/worker/routes/goals.ts`, `src/worker/routes/proposals.ts`, `src/worker/routes/today.ts`, `src/worker/lib/schemas.ts`, `src/shared/roadmap.ts`, `src/shared/session.ts`, `tests/multi-roadmap.test.ts`, `tests/today.test.ts`, `tests/db.test.ts`
+**Estimated scope:** Large
+
+### Task 40: UI multi-roadmap (Today banyak sesi, switcher Roadmap, Selesai, Onboarding)
+
+**Description:** `TodayResponse` menjadi `{ localDate, roadmaps: TodayRoadmapDto[] }`; `TodayPage` menampilkan kartu "Sesi hari ini" untuk semua roadmap aktif (judul goal, konsep hari ini, progres, recall due, tombol mulai) dan memilih kartu mana pun; `SessionFlow`/`LessonPanel` meneruskan `roadmapId` ke lesson/quick-check/recall/teach-back/application/self-check. `RoadmapPage`: pengalih roadmap aktif (select), penanda "terpilih untuk Chat", konfirmasi inline arsip manual, bagian **Selesai** read-only (badge Selesai/Diarsipkan + progres), empty state tanpa roadmap aktif; proposal difilter per roadmap terpilih. `OnboardingPage` membaca `?outcome=` dari Chat. `ChatPage` menampilkan chip roadmap terpilih dan navigasi saat `done.onboardingOutcome`. CSS kelas `.today-grid`, `.roadmap-switcher`, `.roadmap-tab`, `.finished-section`, dll.
+
+**Acceptance criteria:**
+- [x] Today menampilkan semua roadmap aktif (maks 3) sebagai kartu sesi yang bisa dimulai dalam urutan bebas.
+- [x] Roadmap punya switcher roadmap aktif, roadmap terpilih, tombol arsip dengan konfirmasi, dan bagian Selesai read-only.
+- [x] Onboarding terisi dari `?outcome=`; error 409 limit tampil di form; layout rapi 390px/desktop dua tema.
+
+**Verification:**
+- [x] `bun run build` (Vite + Worker) sukses.
+- [x] `agent-browser` lokal: Today 3 kartu (Python/Map/TS) → pilih kartu Map saat terpilih Python membuka review `map: Mengubah Setiap Elemen`; Roadmap switcher pindah ke Map; Onboarding goal ke-4 menampilkan "Selesaikan atau arsipkan salah satu roadmap dulu."; arsip manual Map via konfirmasi menampilkan badge DIARSIPKAN di bagian Selesai dan fallback terpilih ke Python; selesai otomatis Python (7/7) memunculkan badge SELESAI dan kartu hilang dari Today (sisa 1 kartu TS).
+
+**Dependencies:** Task 39
+**Files likely touched:** `src/client/screens/today-page.tsx`, `src/client/screens/roadmap-page.tsx`, `src/client/screens/onboarding-page.tsx`, `src/client/screens/chat-page.tsx`, `src/client/components/session-flow.tsx`, `src/client/components/lesson-panel.tsx`, `src/client/lib/api.ts`, `src/client/styles/app.css`
+**Estimated scope:** Large
+
+### Task 41: Chat multi-roadmap + open_onboarding + proposal target terpilih
+
+**Description:** `prompts.ts`: konteks semua roadmap aktif + roadmap terpilih (konsep ber-UUID), aturan bertanya dulu jika topik tidak jelas, pertanyaan "Gabung roadmap yang ada atau buat roadmap baru?" untuk "mau belajar X", aturan join via `propose_roadmap_update` ke roadmap terpilih dan buat baru via `open_onboarding` (hanya jika < 3 aktif; jika 3 katakan selesaikan/arsipkan dulu). `chat-tools.ts`: tool `open_onboarding({ outcome })`, state `onboardingOutcome`, cek slot di server, `propose_roadmap_update` memakai `getSelectedRoadmap` bukan roadmap terakhir. `chat.ts`: muat `listActiveRoadmaps` + `getSelectedRoadmapId`, kirim `onboardingOutcome` di event `done`. `chat-page.tsx`: navigasi ke `/onboarding?outcome=...` saat ada `onboardingOutcome`, label tool, chip roadmap terpilih.
+
+**Acceptance criteria:**
+- [x] Prompt chat memuat semua roadmap aktif, roadmap terpilih, aturan tanya gabung/buat baru, dan larangan memanggil `open_onboarding` saat 3 aktif.
+- [x] `propose_roadmap_update` menyimpan proposal pada roadmap terpilih (bukan roadmap terbaru).
+- [x] `open_onboarding` mengisi `done.onboardingOutcome` saat slot tersedia dan menolak dengan pesan slot penuh saat 3 aktif; Chat nyata membuka Onboarding terisi setelah user memilih buat baru.
+
+**Verification:**
+- [x] `bun run test tests/chat.test.ts` (tes baru multi-roadmap + open_onboarding lulus).
+- [x] `agent-browser` + AI nyata lokal: "Saya mau belajar Rust dari nol" → AI bertanya gabung roadmap yang ada atau buat roadmap baru; balasan "Buat roadmap baru, outcome: ..." → navigasi ke `/onboarding?outcome=Bisa%20menulis%20CLI%20sederhana%20di%20Rust%20dari%20nol` dengan field outcome terisi.
+
+**Dependencies:** Task 39, Task 40
+**Files likely touched:** `src/worker/services/prompts.ts`, `src/worker/services/chat-tools.ts`, `src/worker/services/chat.ts`, `src/client/screens/chat-page.tsx`, `src/shared/chat.ts`, `tests/chat.test.ts`
+**Estimated scope:** Medium
+
+### Task 42: Integrasi OpenClaw multi-roadmap + skill/docs/script
+
+**Description:** `integration.ts`: `/context` aditif (`selectedRoadmapId` + `roadmaps[]` tiap roadmap aktif berisi goal/roadmap/concepts/currentConcept/dueReviews/progress/lastCompletedSession/selected; field lama untuk roadmap terpilih), `/today` aditif (`roadmaps[]` tiap item `roadmapId`, `goalTitle`, `concept`, `dueReviews`, `progress`, `sessionStatus`, `teachBackPrompt`, `link`, `selected`; field lama untuk terpilih), `/roadmap/propose` menerima `roadmap_id` opsional (fallback roadmap terpilih; non-aktif 404). `shinpoku.ts`: `propose --roadmap-id`, `remind` mencetak blok per roadmap aktif dipisah baris kosong / "Belum ada roadmap aktif." saat 404. `SKILL.md` + `docs/openclaw.md` diperbarui (format `roadmaps[]`, `roadmap_id`, alur topik baru, format pengingat).
+
+**Acceptance criteria:**
+- [x] `/context` & `/today` mengembalikan semua roadmap aktif (maks 3) beserta concepts/sesi/dueReviews masing-masing + field lama untuk terpilih; 404 saat tidak ada aktif.
+- [x] Proposal OpenClaw menarget roadmap terpilih atau `roadmap_id` aktif eksplisit; roadmap non-aktif/tidak ada ditolak tanpa proposal pending.
+- [x] `remind` merangkum semua roadmap aktif dalam blok terpisah; `context`/`today`/`remind` jalan via script terhadap dev Worker.
+
+**Verification:**
+- [x] `bun run test tests/integration.test.ts tests/multi-roadmap.test.ts` (tes baru 3 roadmap aktif, target proposal, visibilitas review selesai).
+- [x] Script OpenClaw terhadap dev lokal: `context` menampilkan `selectedRoadmapId` + `roadmaps[]` (2 aktif setelah arsip; arsip tidak muncul); `today` `roadmaps[]` per roadmap; `remind` 2 blok terpisah; `propose` dengan `roadmap_id` tak ada mengembalikan error HTTP (bukan 400 validasi).
+
+**Dependencies:** Task 39
+**Files likely touched:** `src/worker/routes/integration.ts`, `src/shared/integration.ts`, `openclaw/skills/shinpoku/scripts/shinpoku.ts`, `openclaw/skills/shinpoku/SKILL.md`, `docs/openclaw.md`, `tests/integration.test.ts`
+**Estimated scope:** Medium
+
+### Task 43: Verifikasi lokal, e2e browser, dokumentasi
+
+**Description:** Gate lokal lengkap; cek D1 production sebelum migrasi (jumlah goal aktif/arsip, migrasi diterapkan, status data); e2e `agent-browser` untuk multi-roadmap; perbarui README, GLOSSARY, tasks/plan.md, tasks/todo.md. Restore backup state D1 lokal setelah e2e agar data dev awal tetap utuh (dengan migrasi 0004).
+
+**Acceptance criteria:**
+- [x] Gate lokal hijau (`bun run lint`, `bun run typecheck`, `bun run test`, `bun run build`).
+- [x] D1 production dicek: 1 goal aktif, 0 arsip, migrasi `0001`–`0003`; tidak ada >3 goal aktif (tidak ada arsip paksa).
+- [x] E2E `agent-browser` alur multi-roadmap lulus (Today 3 kartu + pilih bebas, switcher + Selesai, chat tanya gabung/buat baru, goal ke-4 ditolak, arsip manual, auto-selesai via sesi AI nyata, OpenClaw context/today/remind).
+- [x] Dokumentasi (README, GLOSSARY, tasks/plan.md, tasks/todo.md, docs/openclaw.md, SKILL.md) diperbarui.
+
+**Verification:**
+- [x] `bun run lint` (110 file bersih), `bun run typecheck`, `bun run test` (21 file / 155 tes lulus saat dijalankan sendiri), `bun run build` (sukses).
+- [x] `agent-browser`: e2e lokal lengkap; catatan: percobaan membuat goal baru lewat UI gagal karena output AI tidak valid (bukan bug fitur multi-roadmap; goal generation tidak diubah) — alur goal baru + auto-select diuji lewat tes API mock.
+- [x] Migrasi lokal `0004_multi_roadmap.sql` applied; state dev di-restore dari backup setelah e2e.
+
+**Dependencies:** Task 39–42
+**Files likely touched:** `README.md`, `GLOSSARY.md`, `tasks/plan.md`, `tasks/todo.md`, `docs/openclaw.md`, `openclaw/skills/shinpoku/SKILL.md`
+**Estimated scope:** Medium
+
+### Task 44: Deploy production multi-roadmap (menunggu konfirmasi)
+
+**Description:** Setelah konfirmasi pemilik: terapkan migrasi `0004_multi_roadmap.sql` ke D1 production `shinpoku` (aditif, aman untuk 1 goal aktif saat ini), deploy Worker baru, smoke test production (Access 302/200, export 200 tanpa secret + `finished_reason`/`selected_roadmap_id`, `/api/integration/context` & `/today` `roadmaps[]`, `POST /api/roadmap/propose` dengan `roadmap_id` non-aktif ditolak, `/api/goals` ke-4 ditolak 409), sinkronkan `~/.openclaw/workspace/skills/shinpoku/SKILL.md`, catat versi Worker + status di dokumen.
+
+**Acceptance criteria:**
+- [ ] Migrasi `0004_multi_roadmap.sql` diterapkan di D1 production tanpa menghapus data.
+- [ ] Worker production baru aktif; smoke test production lolos; skill OpenClaw tersinkron; status dicatat.
+
+**Verification:**
+- [ ] (belum dijalankan — menunggu konfirmasi pemilik; tidak ada push/deploy production di sesi ini).
+
+**Dependencies:** Task 43
+**Files likely touched:** `README.md`, `tasks/plan.md`, `tasks/todo.md`, `openclaw/skills/shinpoku/SKILL.md`
+**Estimated scope:** Medium (operasional, butuh konfirmasi user)

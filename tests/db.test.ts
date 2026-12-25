@@ -112,6 +112,47 @@ describe("migrasi D1 awal", () => {
     expect(message).toEqual({ sources: "[]" });
   });
 
+  it("menyimpan finished_reason roadmap selesai/arsip dengan CHECK yang valid", async () => {
+    const goalId = crypto.randomUUID();
+    const roadmapId = crypto.randomUUID();
+    const now = nowIso();
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO goals (id, title, outcome, level, created_at, updated_at) VALUES (?, 'Goal', 'Outcome', 'pemula', ?, ?)"
+      ).bind(goalId, now, now),
+      env.DB.prepare(
+        "INSERT INTO roadmaps (id, goal_id, version, status, finished_reason, created_at) VALUES (?, ?, 1, 'archived', 'completed', ?)"
+      ).bind(roadmapId, goalId, now),
+    ]);
+    const row = await env.DB.prepare(
+      "SELECT status, finished_reason FROM roadmaps WHERE id = ?"
+    )
+      .bind(roadmapId)
+      .first<{ finished_reason: string | null; status: string }>();
+    expect(row).toEqual({ status: "archived", finished_reason: "completed" });
+
+    const activeRoadmapId = crypto.randomUUID();
+    await env.DB.prepare(
+      "INSERT INTO roadmaps (id, goal_id, version, status, created_at) VALUES (?, ?, 1, 'active', ?)"
+    )
+      .bind(activeRoadmapId, goalId, now)
+      .run();
+    const activeRow = await env.DB.prepare(
+      "SELECT finished_reason FROM roadmaps WHERE id = ?"
+    )
+      .bind(activeRoadmapId)
+      .first<{ finished_reason: string | null }>();
+    expect(activeRow).toEqual({ finished_reason: null });
+
+    await expect(
+      env.DB.prepare(
+        "UPDATE roadmaps SET finished_reason = 'invalid' WHERE id = ?"
+      )
+        .bind(roadmapId)
+        .run()
+    ).rejects.toThrow();
+  });
+
   it("menolak nilai level yang tidak valid lewat CHECK constraint", async () => {
     await expect(
       runQuery(

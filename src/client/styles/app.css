@@ -1453,3 +1453,117 @@ select.input {
     padding: 14px;
   }
 }
+
+.today-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.today-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.roadmap-switcher {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.roadmap-tab {
+  display: grid;
+  gap: 3px;
+  padding: 10px 14px;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  transition:
+    border-color var(--speed-fast) ease-out,
+    background var(--speed-fast) ease-out;
+}
+
+.roadmap-tab:hover {
+  border-color: var(--accent-border);
+}
+
+.roadmap-tab-selected {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+}
+
+.roadmap-tab:disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+
+.roadmap-tab-title {
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-end;
+  justify-content: space-between;
+}
+
+.section-head h2 {
+  margin: 0;
+  font-size: 20px;
+  letter-spacing: -0.01em;
+}
+
+.finished-section {
+  display: grid;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.finished-list {
+  display: grid;
+  gap: 10px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.finished-item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+
+.finished-item strong {
+  font-size: 14px;
+}
+
+.finished-item p {
+  margin: 4px 0 0;
+}
+
+.today-roadmap-title {
+  font-size: 20px;
+}
+
+.today-concept-title {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}

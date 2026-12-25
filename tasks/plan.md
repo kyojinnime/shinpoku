@@ -137,6 +137,25 @@ Task detail (acceptance criteria + verifikasi) ada di `tasks/todo.md`.
 
 **Checkpoint J:** gate hijau, tes baru lulus, smoke nyata chat→proposal→approve berhasil dengan UUID, `docs/security-backlog.md` tercatat, commit + push + CI hijau, Worker production baru aktif tanpa migrasi schema. **Production (25 Des 2026):** Worker version `4e19f1fb-97a2-46a7-a9e6-2815bce49e4d`; smoke test Access 302/200, export 200 tanpa secret, integrasi `context` 401/200 dengan `concepts[]` 6 konsep ber-UUID, `POST /api/integration/roadmap/propose` dengan `after_concept_id: "1"` ditolak 400 dan jumlah `roadmap_proposals` tidak berubah, `today` 200; tidak ada migrasi schema.
 
+## Phase 10 — Multi-roadmap harian (maks 3 aktif) (25 Des 2026)
+
+**Keputusan kunci (hasil grilling):**
+- Maksimal 3 **Roadmap Aktif**, masing-masing tetap 1 sesi/hari; goal ke-4 ditolak `409 active_roadmap_limit` dengan pesan "Selesaikan atau arsipkan salah satu roadmap dulu."; roadmap baru otomatis menjadi **Roadmap Terpilih**.
+- Status selesai/arsip dibedakan lewat kolom aditif `roadmaps.finished_reason` (`completed` | `manual`) tanpa rebuild tabel; `goals.status`/`roadmaps.status` tetap `active` | `archived`. Migrasi `0004_multi_roadmap.sql` aditif.
+- Kontrak API: `GET /api/roadmaps` → `{ selectedRoadmapId, active[], finished[] }`; `GET /api/roadmap?roadmapId=`; `POST /api/roadmaps/:id/select`; `POST /api/roadmaps/:id/archive`; `GET /api/today` → `{ localDate, roadmaps: [{ goal, roadmap, progress, session }] }`; aksi sesi menerima `roadmapId` opsional (fallback roadmap terpilih). Roadmap/halaman tanpa roadmap aktif → 404 + empty state.
+- Jika roadmap terpilih selesai/diarsipkan, pilihan fallback otomatis ke roadmap aktif terbaru; `null` bila tidak ada. Roadmap selesai/arsip keluar dari Today, review-nya berhenti ditagih, data tetap tersimpan dan ikut export; proposal pending otomatis ditolak dan approve/create untuk roadmap non-aktif ditolak.
+- Chat mengikuti roadmap terpilih; topik baru (“mau belajar X”) ditanya dulu “Gabung roadmap yang ada atau buat roadmap baru?”; pilihan buat baru memakai tool `open_onboarding` (mengisi `/onboarding?outcome=...`) hanya bila slot < 3; proposal chat menarget roadmap terpilih; OpenClaw `POST /roadmap/propose` menerima `roadmap_id` opsional (fallback roadmap terpilih).
+- OpenClaw `/context` & `/today` aditif: field lama untuk roadmap terpilih + `selectedRoadmapId` + `roadmaps[]` semua roadmap aktif (maks 3) beserta concepts/currentConcept/dueReviews/progress/sesi masing-masing; `remind` mencetak satu blok per roadmap aktif dipisah baris kosong (atau "Belum ada roadmap aktif.").
+
+- [x] Task 39: Migrasi `0004_multi_roadmap.sql` + layanan roadmap multi (limit 3, terpilih/fallback, arsip manual, auto-selesai saat semua Concept mastered, reject proposal pending) + route `/api/roadmaps`, `/api/roadmap?roadmapId=`, sesi `roadmapId` + tes
+- [x] Task 40: Today semua roadmap aktif (kartu sesi bebas dipilih) + SessionFlow/lesson `roadmapId` + halaman Roadmap (switcher, terpilih, konfirmasi arsip, bagian Selesai) + Onboarding outcome dari Chat + api client + CSS responsif
+- [x] Task 41: Chat multi-roadmap: prompt semua roadmap aktif + aturan tanya gabung/buat baru, tool `open_onboarding` + event `done.onboardingOutcome`, proposal target roadmap terpilih, navigasi Chat→Onboarding + tes
+- [x] Task 42: Integrasi OpenClaw `context`/`today` `roadmaps[]` + `roadmap_id` proposal + script `remind` blok per roadmap & `propose --roadmap-id` + `SKILL.md` + `docs/openclaw.md` + tes
+- [x] Task 43: Verifikasi lokal (`lint`, `typecheck`, `test`, `build`), migrasi D1 lokal `0004`, e2e `agent-browser` (3 kartu Today & pilih bebas, switcher + Selesai, chat tanya gabung/buat baru, goal ke-4 ditolak, arsip manual, selesai otomatis, OpenClaw context/today), README/GLOSSARY/tasks
+- [ ] Task 44: Konfirmasi pemilik lalu terapkan migrasi `0004_multi_roadmap.sql` + deploy Worker multi-roadmap ke production, sinkronkan `~/.openclaw/workspace/skills/shinpoku/SKILL.md`, smoke test production (belum dijalankan; menunggu konfirmasi)
+
+**Checkpoint K:** gate lokal hijau (lint 110 file, typecheck, 21 file / 155 tes, build); D1 lokal sudah migrasi `0004`; e2e browser lulus untuk alur multi-roadmap; D1 production sudah dicek (1 goal aktif, 0 arsip, migrasi `0001`–`0003`) sehingga tidak ada arsip paksa; **production belum di-deploy**.
+
 ## Risks and Mitigations
 
 | Risiko                                                           | Dampak        | Mitigasi                                                                                           |

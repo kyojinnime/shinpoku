@@ -46,16 +46,23 @@ interface Seeded {
 }
 
 async function seedRoadmap(
-  statuses: ConceptStatus[] = ["available", "locked"]
+  statuses: ConceptStatus[] = ["available", "locked"],
+  options: { createdAt?: string; outcome?: string; title?: string } = {}
 ): Promise<Seeded> {
   const goalId = crypto.randomUUID();
   const roadmapId = crypto.randomUUID();
-  const now = new Date().toISOString();
+  const now = options.createdAt ?? new Date().toISOString();
   const conceptIds = statuses.map(() => crypto.randomUUID());
   const statements: D1PreparedStatement[] = [
     env.DB.prepare(
-      "INSERT INTO goals (id, title, outcome, level, minutes_per_day, days_per_week, status, created_at, updated_at) VALUES (?, 'Goal Uji', 'Menguasai konsep uji', 'pemula', 20, 5, 'active', ?, ?)"
-    ).bind(goalId, now, now),
+      "INSERT INTO goals (id, title, outcome, level, minutes_per_day, days_per_week, status, created_at, updated_at) VALUES (?, ?, ?, 'pemula', 20, 5, 'active', ?, ?)"
+    ).bind(
+      goalId,
+      options.title ?? "Goal Uji",
+      options.outcome ?? "Menguasai konsep uji",
+      now,
+      now
+    ),
     env.DB.prepare(
       "INSERT INTO roadmaps (id, goal_id, version, status, summary, approved_at, created_at) VALUES (?, ?, 3, 'active', 'Ringkasan roadmap uji.', ?, ?)"
     ).bind(roadmapId, goalId, now, now),
@@ -383,5 +390,213 @@ describe("POST /research, /chat-log, /roadmap/propose", () => {
     ).json()) as { roadmap: RoadmapDto };
     expect(after.roadmap.version).toBe(4);
     expect(after.roadmap.concepts[0]?.title).toBe("Konsep Satu (Telegram)");
+  });
+});
+
+describe("multi-roadmap di endpoint integrasi", () => {
+  it("context & today memuat semua roadmap aktif beserta sesi dan review due masing-masing", async () => {
+    const first = await seedRoadmap(["available", "locked"], {
+      createdAt: "2026-12-20T00:00:00.000Z",
+      outcome: "Menguasai dasar A",
+      title: "Goal A",
+    });
+    const second = await seedRoadmap(["available", "locked"], {
+      createdAt: "2026-12-21T00:00:00.000Z",
+      outcome: "Menguasai dasar B",
+      title: "Goal B",
+    });
+    const third = await seedRoadmap(["available", "locked"], {
+      createdAt: "2026-12-22T00:00:00.000Z",
+      outcome: "Menguasai dasar C",
+      title: "Goal C",
+    });
+    for (const seeded of [first, second, third]) {
+      const [conceptId] = seeded.conceptIds;
+      if (conceptId) {
+        // biome-ignore lint/performance/noAwaitInLoops: tiga roadmap aktif berurutan agar due_at konsisten
+        await seedDueReview(conceptId);
+      }
+    }
+    const selectRes = await SELF.fetch(
+      `http://example.com/api/roadmaps/${second.roadmapId}/select`,
+      { method: "POST" }
+    );
+    expect(selectRes.status).toBe(200);
+
+    const contextRes = await SELF.fetch(`${API}/context`, {
+      headers: authHeaders(),
+    });
+    expect(contextRes.status).toBe(200);
+    const context = (await contextRes.json()) as IntegrationContextDto;
+    expect(context.selectedRoadmapId).toBe(second.roadmapId);
+    expect(context.roadmaps).toHaveLength(3);
+    expect(context.roadmaps.map((item) => item.goal.title)).toEqual([
+      "Goal C",
+      "Goal B",
+      "Goal A",
+    ]);
+    expect(
+      context.roadmaps.map((item) => ({
+        selected: item.selected,
+        title: item.goal.title,
+      }))
+    ).toEqual([
+      { selected: false, title: "Goal C" },
+      { selected: true, title: "Goal B" },
+      { selected: false, title: "Goal A" },
+    ]);
+    for (const item of context.roadmaps) {
+      expect(item.dueReviews).toBe(1);
+      expect(item.progress).toEqual({ mastered: 0, total: 2 });
+      expect(item.concepts).toHaveLength(2);
+      expect(item.currentConcept?.title).toBe("Konsep 1");
+    }
+    const selectedItem = context.roadmaps.find((item) => item.selected);
+    expect(context.goal?.title).toBe("Goal B");
+    expect(context.goal?.outcome).toBe("Menguasai dasar B");
+    expect(context.roadmap?.id).toBe(second.roadmapId);
+    expect(context.concepts.map((concept) => concept.id)).toEqual(
+      selectedItem?.concepts.map((concept) => concept.id)
+    );
+    expect(context.currentConcept?.id).toBe(selectedItem?.currentConcept?.id);
+    expect(context.dueReviews).toBe(1);
+
+    const todayRes = await SELF.fetch(`${API}/today`, {
+      headers: authHeaders(),
+    });
+    expect(todayRes.status).toBe(200);
+    const today = (await todayRes.json()) as IntegrationTodayDto;
+    expect(today.roadmaps).toHaveLength(3);
+    expect(today.roadmaps.map((item) => item.goalTitle)).toEqual([
+      "Goal C",
+      "Goal B",
+      "Goal A",
+    ]);
+    for (const item of today.roadmaps) {
+      expect(item.dueReviews).toBe(1);
+      expect(item.progress).toEqual({ mastered: 0, total: 2 });
+      expect(item.sessionStatus).toBe("active");
+      expect(item.concept?.title).toBe("Konsep 1");
+      expect(item.roadmapId).toBeTruthy();
+    }
+    expect(today.roadmaps.find((item) => item.selected)?.goalTitle).toBe(
+      "Goal B"
+    );
+    expect(today.goalTitle).toBe("Goal B");
+    expect(today.concept?.id).toBe(second.conceptIds[0]);
+    expect(today.dueReviews).toBe(1);
+    expect(today.roadmaps.find((item) => item.selected)?.goalTitle).toBe(
+      "Goal B"
+    );
+  });
+
+  it("proposal menarget roadmap terpilih atau roadmap_id eksplisit dan menolak roadmap non-aktif", async () => {
+    const first = await seedRoadmap(["available"], {
+      createdAt: "2026-12-20T00:00:00.000Z",
+      title: "Goal A",
+    });
+    const second = await seedRoadmap(["available"], {
+      createdAt: "2026-12-21T00:00:00.000Z",
+      title: "Goal B",
+    });
+    const third = await seedRoadmap(["available"], {
+      createdAt: "2026-12-22T00:00:00.000Z",
+      title: "Goal C",
+    });
+    const [aConcept, bConcept, cConcept] = [
+      first.conceptIds[0],
+      second.conceptIds[0],
+      third.conceptIds[0],
+    ];
+    if (!(aConcept && bConcept && cConcept)) {
+      expect.unreachable();
+      return;
+    }
+    const selectRes = await SELF.fetch(
+      `http://example.com/api/roadmaps/${first.roadmapId}/select`,
+      { method: "POST" }
+    );
+    expect(selectRes.status).toBe(200);
+
+    const implicit = await postJson("/roadmap/propose", {
+      summary: "Perbarui konsep di roadmap terpilih",
+      patch: {
+        operations: [
+          {
+            op: "update_concept",
+            concept_id: aConcept,
+            title: "Judul A Baru",
+          },
+        ],
+      },
+    });
+    expect(implicit.status).toBe(201);
+    const implicitBody = (await implicit.json()) as {
+      proposal: RoadmapProposalDto;
+    };
+    expect(implicitBody.proposal.roadmapId).toBe(first.roadmapId);
+    expect(implicitBody.proposal.roadmapId).not.toBe(third.roadmapId);
+
+    const explicit = await postJson("/roadmap/propose", {
+      roadmap_id: second.roadmapId,
+      summary: "Perbarui konsep di roadmap B",
+      patch: {
+        operations: [
+          {
+            op: "update_concept",
+            concept_id: bConcept,
+            title: "Judul B Baru",
+          },
+        ],
+      },
+    });
+    expect(explicit.status).toBe(201);
+    const explicitBody = (await explicit.json()) as {
+      proposal: RoadmapProposalDto;
+    };
+    expect(explicitBody.proposal.roadmapId).toBe(second.roadmapId);
+
+    const archiveThird = await SELF.fetch(
+      `http://example.com/api/roadmaps/${third.roadmapId}/archive`,
+      { method: "POST" }
+    );
+    expect(archiveThird.status).toBe(200);
+    const archivedTarget = await postJson("/roadmap/propose", {
+      roadmap_id: third.roadmapId,
+      summary: "Perbarui konsep di roadmap C yang diarsipkan",
+      patch: {
+        operations: [
+          {
+            op: "update_concept",
+            concept_id: cConcept,
+            title: "Judul C Baru",
+          },
+        ],
+      },
+    });
+    expect(archivedTarget.status).toBe(404);
+    expect(
+      ((await archivedTarget.json()) as { error: { code: string } }).error.code
+    ).toBe("roadmap_not_found");
+
+    const invalidTarget = await postJson("/roadmap/propose", {
+      roadmap_id: crypto.randomUUID(),
+      summary: "Target tidak ada",
+      patch: {
+        operations: [
+          {
+            op: "update_concept",
+            concept_id: aConcept,
+            title: "Judul Lain",
+          },
+        ],
+      },
+    });
+    expect(invalidTarget.status).toBe(404);
+
+    const counts = await env.DB.prepare(
+      "SELECT COUNT(*) AS total FROM roadmap_proposals WHERE status = 'pending'"
+    ).first<{ total: number }>();
+    expect(counts?.total).toBe(2);
   });
 });

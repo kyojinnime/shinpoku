@@ -58,7 +58,7 @@ const USAGE = `Pemakaian:
   bun shinpoku.ts remind
   bun shinpoku.ts research --query "..." [--query "..."] [--max-searches 3] [--max-pages 3]
   bun shinpoku.ts chat-log --role user|assistant --content "..."
-  bun shinpoku.ts propose --summary "..." --operations '[{"op":"update_concept",...}]'
+  bun shinpoku.ts propose --summary "..." --operations '[{"op":"update_concept",...}]' [--roadmap-id <uuid>]
 
 Env: SHINPOKU_URL, INTEGRATION_TOKEN, opsional CF-Access-Client-Id + CF-Access-Client-Secret.`;
 
@@ -88,7 +88,8 @@ function config(): { baseUrl: string; token: string; accessHeaders: Record<strin
 async function call(
   method: "GET" | "POST",
   path: string,
-  body?: unknown
+  body?: unknown,
+  options: { allowNotFound?: boolean } = {}
 ): Promise<Json> {
   const { baseUrl, token, accessHeaders } = config();
   let response: Response;
@@ -115,6 +116,9 @@ async function call(
     payload = null;
   }
   if (!response.ok) {
+    if (response.status === 404 && options.allowNotFound) {
+      return { notFound: true };
+    }
     const error = payload?.error as { code?: string; message?: string } | undefined;
     const detail =
       error?.message ? `${error.message}${error.code ? ` [${error.code}]` : ""}` : text.slice(0, 300);
@@ -132,11 +136,11 @@ async function call(
   return payload;
 }
 
-function formatReminder(today: Json): string {
+function formatRoadmapReminder(item: Json, fallbackLink: string): string {
   const lines: string[] = [];
-  const goalTitle = typeof today.goalTitle === "string" ? today.goalTitle : "Goal belajar";
+  const goalTitle = typeof item.goalTitle === "string" ? item.goalTitle : "Goal belajar";
   lines.push(`📚 ${goalTitle}`);
-  const concept = today.concept as
+  const concept = item.concept as
     | { title?: string; why?: string; masteryCriteria?: string[] }
     | null
     | undefined;
@@ -148,22 +152,36 @@ function formatReminder(today: Json): string {
     const criteria = Array.isArray(concept.masteryCriteria) ? concept.masteryCriteria : [];
     if (criteria.length > 0) {
       lines.push("Kriteria mastery:");
-      for (const item of criteria.slice(0, 3)) {
-        lines.push(`- ${item}`);
+      for (const criterion of criteria.slice(0, 3)) {
+        lines.push(`- ${criterion}`);
       }
     }
   } else {
     lines.push("Sesi hari ini sudah selesai atau tidak ada konsep baru.");
   }
-  const dueReviews = typeof today.dueReviews === "number" ? today.dueReviews : 0;
+  const dueReviews = typeof item.dueReviews === "number" ? item.dueReviews : 0;
   if (dueReviews > 0) {
     lines.push(`Review due: ${dueReviews} item`);
   }
-  const link = typeof today.link === "string" ? today.link : "";
+  const link = typeof item.link === "string" && item.link ? item.link : fallbackLink;
   if (link) {
     lines.push(`Buka: ${link}`);
   }
   return lines.join("\n");
+}
+
+function formatReminder(today: Json): string {
+  const fallbackLink = typeof today.link === "string" ? today.link : "";
+  if (Array.isArray(today.roadmaps)) {
+    const items = today.roadmaps as Json[];
+    if (items.length === 0) {
+      return "Belum ada roadmap aktif.";
+    }
+    return items
+      .map((item) => formatRoadmapReminder(item, fallbackLink))
+      .join("\n\n");
+  }
+  return formatRoadmapReminder(today, fallbackLink);
 }
 
 const [command, ...rest] = process.argv.slice(2);
@@ -182,8 +200,8 @@ if (command === "context") {
 } else if (command === "today") {
   console.log(JSON.stringify(await call("GET", "/today"), null, 2));
 } else if (command === "remind") {
-  const today = await call("GET", "/today");
-  console.log(formatReminder(today));
+  const today = await call("GET", "/today", undefined, { allowNotFound: true });
+  console.log(today.notFound ? "Belum ada roadmap aktif." : formatReminder(today));
 } else if (command === "research") {
   const queries = (flags.get("query") ?? []).map((item) => item.trim()).filter(Boolean);
   if (queries.length === 0) {
@@ -218,10 +236,15 @@ if (command === "context") {
   if (!Array.isArray(operations)) {
     fail("--operations harus JSON array");
   }
-  const result = await call("POST", "/roadmap/propose", {
+  const body: Record<string, unknown> = {
     summary,
     patch: { operations },
-  });
+  };
+  const roadmapId = one(flags, "roadmap-id")?.trim();
+  if (roadmapId) {
+    body.roadmap_id = roadmapId;
+  }
+  const result = await call("POST", "/roadmap/propose", body);
   console.log(JSON.stringify(result, null, 2));
 } else {
   fail(`perintah tidak dikenal: ${command}\n${USAGE}`);

@@ -2,9 +2,15 @@ import type { Context } from "hono";
 import { Hono } from "hono";
 import type {
   IntegrationBudgetDto,
+  IntegrationConceptDto,
+  IntegrationConceptSummaryDto,
   IntegrationContextDto,
+  IntegrationContextRoadmapDto,
+  IntegrationGoalDto,
   IntegrationTodayDto,
+  IntegrationTodayRoadmapDto,
 } from "../../shared/integration";
+import type { GoalDto, RoadmapDto } from "../../shared/roadmap";
 import { firstRow } from "../db";
 import type { AppEnv, Env } from "../env";
 import { createRateLimiter } from "../lib/rate-limit";
@@ -21,7 +27,12 @@ import {
 import { insertTelegramMessage } from "../services/chat";
 import { createProposal, ProposalError } from "../services/proposals";
 import { researchTopic } from "../services/research";
-import { getActiveRoadmap } from "../services/roadmap";
+import {
+  getActiveRoadmapById,
+  getSelectedRoadmap,
+  getSelectedRoadmapId,
+  listActiveRoadmaps,
+} from "../services/roadmap";
 import { getToday, SessionError } from "../services/session";
 import { jsonError } from "./settings";
 
@@ -89,30 +100,54 @@ function handleError(c: Context, error: unknown) {
   throw error;
 }
 
-async function buildContext(env: Env): Promise<IntegrationContextDto> {
-  const now = new Date();
-  const [roadmap, budget, timezone] = await Promise.all([
-    getActiveRoadmap(env.DB),
-    getBudgetStatus(env.DB, now),
-    getTimezone(env.DB),
-  ]);
-  const appUrl = normalizeAppUrl(env.APP_URL);
-  const budgetDto = toBudgetDto(budget);
-  const today = toLocalDateString(now, timezone);
-  if (!roadmap) {
-    return {
-      appUrl,
-      budget: budgetDto,
-      concepts: [],
-      currentConcept: null,
-      dueReviews: 0,
-      goal: null,
-      lastCompletedSession: null,
-      progress: { mastered: 0, total: 0 },
-      roadmap: null,
-    };
-  }
+function toIntegrationGoal(goal: GoalDto): IntegrationGoalDto {
+  return {
+    daysPerWeek: goal.daysPerWeek,
+    id: goal.id,
+    level: goal.level,
+    minutesPerDay: goal.minutesPerDay,
+    outcome: goal.outcome,
+    status: goal.status,
+    title: goal.title,
+  };
+}
 
+function toIntegrationConcepts(
+  roadmap: RoadmapDto
+): IntegrationConceptSummaryDto[] {
+  return roadmap.concepts.map((concept) => ({
+    id: concept.id,
+    position: concept.position,
+    status: concept.status,
+    title: concept.title,
+  }));
+}
+
+function toIntegrationCurrent(
+  roadmap: RoadmapDto
+): IntegrationConceptDto | null {
+  const current =
+    roadmap.concepts.find((concept) => concept.status === "learning") ??
+    roadmap.concepts.find((concept) => concept.status === "available") ??
+    null;
+  return current
+    ? {
+        id: current.id,
+        title: current.title,
+        why: current.why,
+        masteryCriteria: current.masteryCriteria,
+        position: current.position,
+        status: current.status,
+      }
+    : null;
+}
+
+async function buildContextRoadmap(
+  env: Env,
+  roadmap: RoadmapDto,
+  today: string,
+  selectedRoadmapId: string | null
+): Promise<IntegrationContextRoadmapDto> {
   const [dueRow, lastSession] = await Promise.all([
     firstRow<{ total: number }>(
       env.DB,
@@ -126,41 +161,11 @@ async function buildContext(env: Env): Promise<IntegrationContextDto> {
       roadmap.goalId
     ),
   ]);
-
-  const current =
-    roadmap.concepts.find((concept) => concept.status === "learning") ??
-    roadmap.concepts.find((concept) => concept.status === "available") ??
-    null;
-
   return {
-    appUrl,
-    budget: budgetDto,
-    concepts: roadmap.concepts.map((concept) => ({
-      id: concept.id,
-      position: concept.position,
-      status: concept.status,
-      title: concept.title,
-    })),
-    currentConcept: current
-      ? {
-          id: current.id,
-          title: current.title,
-          why: current.why,
-          masteryCriteria: current.masteryCriteria,
-          position: current.position,
-          status: current.status,
-        }
-      : null,
+    concepts: toIntegrationConcepts(roadmap),
+    currentConcept: toIntegrationCurrent(roadmap),
     dueReviews: Number(dueRow?.total ?? 0),
-    goal: {
-      id: roadmap.goal.id,
-      title: roadmap.goal.title,
-      outcome: roadmap.goal.outcome,
-      level: roadmap.goal.level,
-      minutesPerDay: roadmap.goal.minutesPerDay,
-      daysPerWeek: roadmap.goal.daysPerWeek,
-      status: roadmap.goal.status,
-    },
+    goal: toIntegrationGoal(roadmap.goal),
     lastCompletedSession: lastSession
       ? {
           localDate: lastSession.local_date,
@@ -168,7 +173,9 @@ async function buildContext(env: Env): Promise<IntegrationContextDto> {
         }
       : null,
     progress: {
-      mastered: roadmap.concepts.filter((c) => c.status === "mastered").length,
+      mastered: roadmap.concepts.filter(
+        (concept) => concept.status === "mastered"
+      ).length,
       total: roadmap.concepts.length,
     },
     roadmap: {
@@ -176,6 +183,39 @@ async function buildContext(env: Env): Promise<IntegrationContextDto> {
       version: roadmap.version,
       summary: roadmap.summary,
     },
+    selected: roadmap.id === selectedRoadmapId,
+  };
+}
+
+async function buildContext(env: Env): Promise<IntegrationContextDto> {
+  const now = new Date();
+  const [roadmaps, selectedRoadmapId, budget, timezone] = await Promise.all([
+    listActiveRoadmaps(env.DB),
+    getSelectedRoadmapId(env.DB),
+    getBudgetStatus(env.DB, now),
+    getTimezone(env.DB),
+  ]);
+  const appUrl = normalizeAppUrl(env.APP_URL);
+  const budgetDto = toBudgetDto(budget);
+  const today = toLocalDateString(now, timezone);
+  const items = await Promise.all(
+    roadmaps.map((roadmap) =>
+      buildContextRoadmap(env, roadmap, today, selectedRoadmapId)
+    )
+  );
+  const selected = items.find((item) => item.selected) ?? items[0] ?? null;
+  return {
+    appUrl,
+    budget: budgetDto,
+    concepts: selected?.concepts ?? [],
+    currentConcept: selected?.currentConcept ?? null,
+    dueReviews: selected?.dueReviews ?? 0,
+    goal: selected?.goal ?? null,
+    lastCompletedSession: selected?.lastCompletedSession ?? null,
+    progress: selected?.progress ?? { mastered: 0, total: 0 },
+    roadmap: selected?.roadmap ?? null,
+    roadmaps: items,
+    selectedRoadmapId,
   };
 }
 
@@ -214,34 +254,53 @@ integrationRoutes.get("/context", async (c) =>
 integrationRoutes.get("/today", async (c) => {
   try {
     const today = await getToday(c.env);
-    const [budget, dueRow] = await Promise.all([
+    const [budget, selectedRoadmapId] = await Promise.all([
       getBudgetStatus(c.env.DB),
-      firstRow<{ total: number }>(
-        c.env.DB,
-        "SELECT COUNT(*) AS total FROM review_items ri JOIN concepts c ON c.id = ri.concept_id JOIN roadmaps r ON r.id = c.roadmap_id WHERE r.goal_id = ? AND r.status = 'active' AND ri.due_at <= ?",
-        today.goal.id,
-        today.localDate
-      ),
+      getSelectedRoadmapId(c.env.DB),
     ]);
     const appUrl = normalizeAppUrl(c.env.APP_URL);
+    const link = `${appUrl}/today`;
+    const items: IntegrationTodayRoadmapDto[] = [];
+    for (const item of today.roadmaps) {
+      // biome-ignore lint/performance/noAwaitInLoops: jumlah roadmap aktif maksimal 3 dan urutan stabil
+      const dueRow = await firstRow<{ total: number }>(
+        c.env.DB,
+        "SELECT COUNT(*) AS total FROM review_items ri JOIN concepts c ON c.id = ri.concept_id WHERE c.roadmap_id = ? AND ri.due_at <= ?",
+        item.roadmap.id,
+        today.localDate
+      );
+      items.push({
+        concept: item.session.concept
+          ? {
+              id: item.session.concept.id,
+              title: item.session.concept.title,
+              why: item.session.concept.why,
+              masteryCriteria: item.session.concept.masteryCriteria,
+            }
+          : null,
+        dueReviews: Number(dueRow?.total ?? 0),
+        goalTitle: item.goal.title,
+        link,
+        progress: item.progress,
+        roadmapId: item.roadmap.id,
+        selected: item.roadmap.id === selectedRoadmapId,
+        sessionStatus: item.session.status,
+        teachBackPrompt: item.session.teachBackPrompt,
+      });
+    }
+    const selected = items.find((item) => item.selected) ?? items[0];
     const body: IntegrationTodayDto = {
       appUrl,
       budget: toBudgetDto(budget),
-      concept: today.session.concept
-        ? {
-            id: today.session.concept.id,
-            title: today.session.concept.title,
-            why: today.session.concept.why,
-            masteryCriteria: today.session.concept.masteryCriteria,
-          }
-        : null,
-      dueReviews: Number(dueRow?.total ?? 0),
-      goalTitle: today.goal.title,
-      link: `${appUrl}/today`,
+      concept: selected?.concept ?? null,
+      dueReviews: selected?.dueReviews ?? 0,
+      goalTitle: selected?.goalTitle ?? null,
+      link,
       localDate: today.localDate,
-      progress: today.progress,
-      sessionStatus: today.session.status,
-      teachBackPrompt: today.session.teachBackPrompt,
+      progress: selected?.progress ?? { mastered: 0, total: 0 },
+      roadmaps: items,
+      sessionStatus: selected?.sessionStatus ?? "none",
+      teachBackPrompt: selected?.teachBackPrompt ?? null,
     };
     return c.json(body);
   } catch (error) {
@@ -271,13 +330,18 @@ integrationRoutes.post("/roadmap/propose", async (c) => {
   if (!parsed.success) {
     return validationError(c, parsed.error.issues);
   }
-  const roadmap = await getActiveRoadmap(c.env.DB);
+  const requestedRoadmapId = parsed.data.roadmap_id;
+  const roadmap = requestedRoadmapId
+    ? await getActiveRoadmapById(c.env.DB, requestedRoadmapId)
+    : await getSelectedRoadmap(c.env.DB);
   if (!roadmap) {
     return jsonError(
       c,
       404,
       "roadmap_not_found",
-      "Belum ada goal atau roadmap. Buat goal pertamamu dulu."
+      requestedRoadmapId
+        ? "Roadmap aktif tidak ditemukan."
+        : "Belum ada goal atau roadmap. Buat goal pertamamu dulu."
     );
   }
   try {

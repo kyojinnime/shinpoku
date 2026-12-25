@@ -5,9 +5,14 @@ import type { Env } from "../env";
 import { proposeToolArgsSchema } from "../lib/proposal-schema";
 import { createProposal, ProposalError } from "./proposals";
 import { fetchPublicPage, researchTopic } from "./research";
-import { getActiveRoadmap } from "./roadmap";
+import {
+  countActiveRoadmaps,
+  getSelectedRoadmap,
+  MAX_ACTIVE_ROADMAPS,
+} from "./roadmap";
 
 export interface ChatToolState {
+  onboardingOutcome: string | null;
   proposalIds: string[];
   searchCount: number;
   sources: ConceptSourceDto[];
@@ -57,7 +62,7 @@ export const CHAT_TOOLS: ToolDefinition[] = [
   {
     name: "propose_roadmap_update",
     description:
-      "Usulkan perubahan roadmap (update_concept, add_concept, remove_concept). Proposal akan menunggu persetujuan pemilik di halaman Roadmap; tidak langsung diterapkan.",
+      "Usulkan perubahan pada roadmap terpilih (update_concept, add_concept, remove_concept). Proposal akan menunggu persetujuan pemilik di halaman Roadmap; tidak langsung diterapkan.",
     parameters: {
       type: "object",
       properties: {
@@ -105,6 +110,23 @@ export const CHAT_TOOLS: ToolDefinition[] = [
       additionalProperties: false,
     },
   },
+  {
+    name: "open_onboarding",
+    description:
+      "Buka halaman Onboarding dengan outcome/topik terisi untuk membuat roadmap baru. Panggil HANYA setelah pemilik menjawab 'buat roadmap baru' dan jumlah roadmap aktif masih di bawah 3. Jika sudah 3 roadmap aktif, jangan panggil tool ini; sampaikan pemilik harus menyelesaikan atau mengarsipkan salah satu roadmap dulu.",
+    parameters: {
+      type: "object",
+      properties: {
+        outcome: {
+          type: "string",
+          description:
+            "Outcome/topik belajar baru yang ingin dibuat roadmap-nya (minimal 10 karakter).",
+        },
+      },
+      required: ["outcome"],
+      additionalProperties: false,
+    },
+  },
 ];
 
 const searchArgsSchema = z
@@ -117,6 +139,12 @@ const searchArgsSchema = z
 const fetchArgsSchema = z
   .object({
     url: z.string().trim().min(4).max(2000),
+  })
+  .strict();
+
+const openOnboardingArgsSchema = z
+  .object({
+    outcome: z.string().trim().min(10).max(1000),
   })
   .strict();
 
@@ -213,9 +241,11 @@ async function runProposeUpdate(
       "Argumen propose_roadmap_update tidak valid: butuh summary dan operations (update_concept/add_concept/remove_concept)."
     );
   }
-  const roadmap = await getActiveRoadmap(env.DB);
+  const roadmap = await getSelectedRoadmap(env.DB);
   if (!roadmap) {
-    return toolError("Belum ada roadmap aktif untuk diusulkan perubahannya.");
+    return toolError(
+      "Belum ada roadmap aktif terpilih untuk diusulkan perubahannya."
+    );
   }
   try {
     const proposal = await createProposal(env.DB, {
@@ -228,18 +258,47 @@ async function runProposeUpdate(
     return JSON.stringify({
       ok: true,
       proposal_id: proposal.id,
+      roadmap_id: roadmap.id,
       status: "pending",
       message:
-        "Usulan disimpan dan menunggu persetujuan pemilik di halaman Roadmap.",
+        "Usulan disimpan untuk roadmap terpilih dan menunggu persetujuan pemilik di halaman Roadmap.",
     });
   } catch (error) {
     if (error instanceof ProposalError) {
-      return toolError(
-        `${error.message} Gunakan UUID konsep dari daftar konsep di konteks (bukan nomor urut).`
-      );
+      const suffix =
+        error.code === "concept_not_found" || error.code === "duplicate_title"
+          ? " Gunakan UUID konsep dari daftar konsep di konteks (bukan nomor urut)."
+          : "";
+      return toolError(`${error.message}${suffix}`);
     }
     throw error;
   }
+}
+
+async function runOpenOnboarding(
+  env: Pick<Env, "APP_SECRET" | "DB">,
+  rawArgs: string,
+  state: ChatToolState
+): Promise<string> {
+  const parsed = openOnboardingArgsSchema.safeParse(parseArgs(rawArgs));
+  if (!parsed.success) {
+    return toolError(
+      "Argumen open_onboarding tidak valid: butuh outcome berupa teks minimal 10 karakter."
+    );
+  }
+  if ((await countActiveRoadmaps(env.DB)) >= MAX_ACTIVE_ROADMAPS) {
+    return toolError(
+      "Slot roadmap aktif penuh (maks 3). Selesaikan atau arsipkan salah satu roadmap dulu; jangan buka Onboarding untuk roadmap baru."
+    );
+  }
+  state.onboardingOutcome = parsed.data.outcome;
+  return JSON.stringify({
+    ok: true,
+    action: "open_onboarding",
+    outcome: state.onboardingOutcome,
+    message:
+      "Onboarding akan dibuka dengan outcome terisi. Pemilik tetap perlu menekan tombol Buat roadmap.",
+  });
 }
 
 export function executeChatTool(
@@ -256,6 +315,9 @@ export function executeChatTool(
   }
   if (name === "propose_roadmap_update") {
     return runProposeUpdate(env, rawArgs, state);
+  }
+  if (name === "open_onboarding") {
+    return runOpenOnboarding(env, rawArgs, state);
   }
   return Promise.resolve(toolError(`Tool tidak dikenal: ${name}`));
 }

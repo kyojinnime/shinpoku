@@ -1,6 +1,6 @@
 import type { FormEvent } from "react";
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import type { GoalLevel } from "../../shared/roadmap";
 import { api, formatApiError } from "../lib/api";
 import { GOAL_LEVEL_LABELS } from "../lib/format";
@@ -35,7 +35,10 @@ function validate(outcome: string, minutes: string, days: string) {
 
 export function OnboardingPage() {
   const navigate = useNavigate();
-  const [outcome, setOutcome] = useState("");
+  const [searchParams] = useSearchParams();
+  const [outcome, setOutcome] = useState(() =>
+    (searchParams.get("outcome") ?? "").slice(0, 1000)
+  );
   const [level, setLevel] = useState<GoalLevel>("pemula");
   const [minutes, setMinutes] = useState("20");
   const [days, setDays] = useState("5");
@@ -89,7 +92,8 @@ export function OnboardingPage() {
       <p className="lede">
         Jawab empat hal singkat. AI menyusun judul goal dan roadmap berisi
         konsep, prasyarat, alasan, kriteria mastery, dan sumber (jika riset web
-        aktif).
+        aktif). Maksimal 3 roadmap aktif — selesaikan atau arsipkan salah satu
+        dulu bila slot penuh.
       </p>
 
       <article className="card">

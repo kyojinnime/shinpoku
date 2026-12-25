@@ -29,10 +29,13 @@ export const providerInputSchema = z
   })
   .strict();
 
+const roadmapIdField = z.string().trim().min(1).max(80).optional();
+
 export const selfCheckSchema = z
   .object({
     answerId: z.string().min(1).max(80),
     passed: z.boolean(),
+    roadmapId: roadmapIdField,
   })
   .strict();
 
@@ -61,12 +64,14 @@ export const recallAnswerSchema = z
   .object({
     reviewItemId: z.string().min(1).max(80),
     answer: z.string().trim().min(1, "Jawaban wajib diisi").max(4000),
+    roadmapId: roadmapIdField,
   })
   .strict();
 
 export const teachBackAnswerSchema = z
   .object({
     answer: z.string().trim().min(1, "Jawaban wajib diisi").max(6000),
+    roadmapId: roadmapIdField,
   })
   .strict();
 
@@ -76,6 +81,7 @@ export const quickCheckAnswerSchema = z
   .object({
     questionIndex: z.number().int().min(0).max(1),
     optionIndex: z.number().int().min(0).max(3),
+    roadmapId: roadmapIdField,
   })
   .strict();
 
@@ -116,6 +122,7 @@ export const chatLogInputSchema = z
 
 export const integrationProposalSchema = z
   .object({
+    roadmap_id: z.string().trim().min(1).max(80).optional(),
     summary: z.string().trim().min(5).max(300),
     patch: roadmapPatchSchema,
   })

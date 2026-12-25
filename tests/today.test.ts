@@ -7,6 +7,7 @@ import type {
   QuickCheckResultDto,
   TodayLessonDto,
   TodayResponse,
+  TodayRoadmapDto,
 } from "../src/shared/session";
 import { addDaysToLocalDate } from "../src/worker/lib/review";
 import { toLocalDateString } from "../src/worker/services/budget";
@@ -284,10 +285,18 @@ function getToday() {
   return SELF.fetch(`${API}/today`);
 }
 
-async function fetchToday(): Promise<TodayResponse> {
+type SingleToday = TodayRoadmapDto & { localDate: string };
+
+async function fetchToday(): Promise<SingleToday> {
   const res = await getToday();
   expect(res.status).toBe(200);
-  return (await res.json()) as TodayResponse;
+  const body = (await res.json()) as TodayResponse;
+  expect(body.roadmaps).toHaveLength(1);
+  const [first] = body.roadmaps;
+  if (!first) {
+    expect.unreachable();
+  }
+  return { ...first, localDate: body.localDate };
 }
 
 async function fetchLesson(): Promise<TodayLessonDto> {

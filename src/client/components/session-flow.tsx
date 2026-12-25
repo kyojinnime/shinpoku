@@ -15,6 +15,7 @@ import { LessonPanel } from "./lesson-panel";
 interface SessionFlowProps {
   onExit: () => void;
   onFinished: () => void;
+  roadmapId: string;
   session: TodaySessionDto;
 }
 
@@ -342,6 +343,7 @@ interface StageContentProps {
   result: AnswerResultDto | null;
   retryHint: string | null;
   reviewIndex: number;
+  roadmapId: string;
   session: TodaySessionDto;
   stage: Stage;
   submitting: boolean;
@@ -379,6 +381,7 @@ function StageContent(props: StageContentProps) {
         lesson={lessonData.lesson}
         onAskTutor={props.onAskTutor}
         onTeachBackReady={props.onTeachBackReady}
+        roadmapId={props.roadmapId}
       />
     );
   }
@@ -537,7 +540,12 @@ function headingFor(
   };
 }
 
-export function SessionFlow({ session, onExit, onFinished }: SessionFlowProps) {
+export function SessionFlow({
+  session,
+  roadmapId,
+  onExit,
+  onFinished,
+}: SessionFlowProps) {
   const navigate = useNavigate();
   const [stage, setStage] = useState<Stage>(() =>
     session.recall.length > 0 ? "review" : "loading_lesson"
@@ -560,7 +568,7 @@ export function SessionFlow({ session, onExit, onFinished }: SessionFlowProps) {
     }
     lessonLoadingRef.current.active = true;
     try {
-      const data = await api.getTodayLesson();
+      const data = await api.getTodayLesson(roadmapId);
       setLessonData(data);
       setLessonError(null);
       if (session.conceptStage === "application_only") {
@@ -575,7 +583,7 @@ export function SessionFlow({ session, onExit, onFinished }: SessionFlowProps) {
     } finally {
       lessonLoadingRef.current.active = false;
     }
-  }, [session.conceptStage]);
+  }, [roadmapId, session.conceptStage]);
 
   useEffect(() => {
     if (stage === "loading_lesson") {
@@ -643,6 +651,7 @@ export function SessionFlow({ session, onExit, onFinished }: SessionFlowProps) {
       api.submitRecall({
         reviewItemId: currentRecall.reviewItemId,
         answer: answer.trim(),
+        roadmapId,
       })
     );
   }
@@ -653,7 +662,9 @@ export function SessionFlow({ session, onExit, onFinished }: SessionFlowProps) {
       setError("Tulis penjelasanmu dulu.");
       return;
     }
-    await submitWith(() => api.submitTeachBack({ answer: answer.trim() }));
+    await submitWith(() =>
+      api.submitTeachBack({ answer: answer.trim(), roadmapId })
+    );
   }
 
   async function handleApplicationSubmit(event: FormEvent<HTMLFormElement>) {
@@ -662,7 +673,9 @@ export function SessionFlow({ session, onExit, onFinished }: SessionFlowProps) {
       setError("Tulis jawaban aplikasimu dulu.");
       return;
     }
-    await submitWith(() => api.submitApplication({ answer: answer.trim() }));
+    await submitWith(() =>
+      api.submitApplication({ answer: answer.trim(), roadmapId })
+    );
   }
 
   async function handleSelfCheck(passed: boolean) {
@@ -672,6 +685,7 @@ export function SessionFlow({ session, onExit, onFinished }: SessionFlowProps) {
     const updated = await api.submitSelfCheck({
       answerId: result.answerId,
       passed,
+      roadmapId,
     });
     setResult(updated);
   }
@@ -772,6 +786,7 @@ export function SessionFlow({ session, onExit, onFinished }: SessionFlowProps) {
       result={result}
       retryHint={retryHint}
       reviewIndex={reviewIndex}
+      roadmapId={roadmapId}
       session={session}
       stage={stage}
       submitting={submitting}

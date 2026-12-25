@@ -1,4 +1,9 @@
-import type { ConceptSourceDto, ConceptStatus, GoalDto } from "./roadmap";
+import type {
+  ConceptSourceDto,
+  ConceptStatus,
+  GoalDto,
+  RoadmapSummaryDto,
+} from "./roadmap";
 
 export type SessionAnswerKind = "recall" | "teach_back" | "application";
 
@@ -37,11 +42,16 @@ export interface TodaySessionDto {
   teachBackPrompt: string | null;
 }
 
-export interface TodayResponse {
+export interface TodayRoadmapDto {
   goal: GoalDto;
-  localDate: string;
   progress: { mastered: number; total: number };
+  roadmap: RoadmapSummaryDto;
   session: TodaySessionDto;
+}
+
+export interface TodayResponse {
+  localDate: string;
+  roadmaps: TodayRoadmapDto[];
 }
 
 export interface ScheduleDto {

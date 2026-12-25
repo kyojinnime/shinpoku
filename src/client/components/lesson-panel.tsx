@@ -7,6 +7,7 @@ interface LessonPanelProps {
   lesson: LessonDto;
   onAskTutor: (prompt: string, answer: string, feedback: string) => void;
   onTeachBackReady: () => void;
+  roadmapId: string;
 }
 
 function WarmupPrediction({ lesson }: { lesson: LessonDto }) {
@@ -113,10 +114,12 @@ function QuickCheckSection({
   lesson,
   onAskTutor,
   onTeachBackReady,
+  roadmapId,
 }: {
   lesson: LessonDto;
   onAskTutor: LessonPanelProps["onAskTutor"];
   onTeachBackReady: () => void;
+  roadmapId: string;
 }) {
   const [index, setIndex] = useState(0);
   const [selected, setSelected] = useState<number | null>(null);
@@ -173,6 +176,7 @@ function QuickCheckSection({
         await api.submitQuickCheck({
           questionIndex: index,
           optionIndex: selected,
+          roadmapId,
         })
       );
     } catch (caught) {
@@ -284,6 +288,7 @@ export function LessonPanel({
   lesson,
   onAskTutor,
   onTeachBackReady,
+  roadmapId,
 }: LessonPanelProps) {
   return (
     <article className="card stack">
@@ -349,6 +354,7 @@ export function LessonPanel({
         lesson={lesson}
         onAskTutor={onAskTutor}
         onTeachBackReady={onTeachBackReady}
+        roadmapId={roadmapId}
       />
 
       <SourceList sources={lesson.sources} />

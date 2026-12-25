@@ -4,15 +4,19 @@ import type {
   ConceptSourceDto,
   ConceptStatus,
   CreateGoalResult,
+  FinishedReason,
   GoalDto,
   GoalInput,
   GoalLevel,
   GoalStatus,
   PrerequisiteDto,
   RoadmapDto,
+  RoadmapListDto,
+  RoadmapListItemDto,
+  RoadmapSummaryDto,
 } from "../../shared/roadmap";
 import type { ChatMessage } from "../adapters/types";
-import { allRows, firstRow, newId, nowIso } from "../db";
+import { allRows, firstRow, newId, nowIso, runQuery } from "../db";
 import type { Env } from "../env";
 import type { RoadmapDraft } from "../lib/roadmap-schema";
 import { validateRoadmapDraft } from "../lib/roadmap-schema";
@@ -27,6 +31,27 @@ const ROADMAP_TEMPERATURE = 0.3;
 const ROADMAP_ATTEMPTS = 2;
 const RESEARCH_SEARCHES = 3;
 const RESEARCH_PAGES = 3;
+export const MAX_ACTIVE_ROADMAPS = 3;
+const SELECTED_ROADMAP_KEY = "selected_roadmap_id";
+const ACTIVE_ROADMAP_SELECT = `SELECT r.id, r.goal_id, r.version, r.status, r.summary, r.approved_at, r.created_at, r.finished_reason,
+  g.title AS goal_title, g.outcome AS goal_outcome, g.level AS goal_level,
+  g.minutes_per_day AS goal_minutes_per_day, g.days_per_week AS goal_days_per_week,
+  g.status AS goal_status, g.created_at AS goal_created_at
+  FROM roadmaps r JOIN goals g ON g.id = r.goal_id`;
+const ACTIVE_ROADMAP_ORDER =
+  "ORDER BY g.created_at DESC, g.rowid DESC, r.created_at DESC, r.id DESC";
+
+export class RoadmapError extends Error {
+  readonly code: string;
+  readonly status: 400 | 404 | 409;
+
+  constructor(code: string, message: string, status: 400 | 404 | 409 = 400) {
+    super(message);
+    this.name = "RoadmapError";
+    this.code = code;
+    this.status = status;
+  }
+}
 
 type NormalizedGoalInput = Required<GoalInput>;
 
@@ -44,11 +69,22 @@ interface GoalRow {
 interface RoadmapRow {
   approved_at: string | null;
   created_at: string;
+  finished_reason: string | null;
   goal_id: string;
   id: string;
   status: string;
   summary: string;
   version: number;
+}
+
+interface RoadmapJoinRow extends RoadmapRow {
+  goal_created_at: string;
+  goal_days_per_week: number;
+  goal_level: GoalLevel;
+  goal_minutes_per_day: number;
+  goal_outcome: string;
+  goal_status: GoalStatus;
+  goal_title: string;
 }
 
 interface ConceptRow {
@@ -230,7 +266,8 @@ async function persistDraft(
   input: NormalizedGoalInput,
   draft: RoadmapDraft,
   research: ResearchResult
-): Promise<string> {
+): Promise<{ goalId: string; roadmapId: string }> {
+  await assertActiveRoadmapSlot(env.DB);
   const goalId = newId();
   const roadmapId = newId();
   const now = nowIso();
@@ -270,6 +307,9 @@ async function persistDraft(
     env.DB.prepare(
       "INSERT INTO roadmaps (id, goal_id, version, status, summary, approved_at, created_at) VALUES (?, ?, 1, 'active', ?, ?, ?)"
     ).bind(roadmapId, goalId, draft.summary, now, now),
+    env.DB.prepare(
+      "INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at"
+    ).bind(SELECTED_ROADMAP_KEY, roadmapId, now),
   ];
 
   for (const [index, concept] of draft.concepts.entries()) {
@@ -336,7 +376,7 @@ async function persistDraft(
   }
 
   await env.DB.batch(statements);
-  return goalId;
+  return { goalId, roadmapId };
 }
 
 export async function getConceptSources(
@@ -437,6 +477,7 @@ export async function createGoalWithRoadmap(
   rawInput: GoalInput
 ): Promise<CreateGoalResult> {
   const input = normalizeGoalInput(rawInput);
+  await assertActiveRoadmapSlot(env.DB);
   const research = await researchTopic(env.DB, env.APP_SECRET, {
     queries: buildResearchQueries(input.outcome),
     maxSearches: RESEARCH_SEARCHES,
@@ -451,8 +492,8 @@ export async function createGoalWithRoadmap(
     research,
     allowedSourceUrls
   );
-  await persistDraft(env, input, draft, research);
-  const roadmap = await getActiveRoadmap(env.DB);
+  const { roadmapId } = await persistDraft(env, input, draft, research);
+  const roadmap = await getRoadmapById(env.DB, roadmapId);
   if (!roadmap) {
     throw new AIError("roadmap_persist_failed", "Roadmap gagal disimpan.", 500);
   }
@@ -472,81 +513,368 @@ export async function listGoals(db: D1Database): Promise<GoalDto[]> {
   return rows.map(toGoalDto);
 }
 
-export async function getActiveRoadmap(
-  db: D1Database
-): Promise<RoadmapDto | null> {
-  const goal = await firstRow<GoalRow>(
-    db,
-    "SELECT * FROM goals WHERE status = 'active' ORDER BY created_at DESC, rowid DESC LIMIT 1"
-  );
-  if (!goal) {
-    return null;
+function toJoinedGoalDto(row: RoadmapJoinRow): GoalDto {
+  return {
+    id: row.goal_id,
+    title: row.goal_title,
+    outcome: row.goal_outcome,
+    level: row.goal_level,
+    minutesPerDay: row.goal_minutes_per_day,
+    daysPerWeek: row.goal_days_per_week,
+    status: row.goal_status,
+    createdAt: row.goal_created_at,
+  };
+}
+
+function parseFinishedReason(
+  row: Pick<RoadmapRow, "finished_reason" | "status">
+): FinishedReason | null {
+  if (row.finished_reason === "completed" || row.finished_reason === "manual") {
+    return row.finished_reason;
   }
-  const roadmap = await firstRow<RoadmapRow>(
-    db,
-    "SELECT * FROM roadmaps WHERE goal_id = ? AND status = 'active' ORDER BY version DESC, created_at DESC LIMIT 1",
-    goal.id
-  );
-  if (!roadmap) {
-    return null;
-  }
+  return row.status === "archived" ? "manual" : null;
+}
+
+function toRoadmapSummary(row: RoadmapRow): RoadmapSummaryDto {
+  return {
+    id: row.id,
+    goalId: row.goal_id,
+    version: row.version,
+    status: row.status,
+    summary: row.summary,
+    approvedAt: row.approved_at,
+    createdAt: row.created_at,
+    finishedReason: parseFinishedReason(row),
+  };
+}
+
+export function toRoadmapSummaryDto(roadmap: RoadmapDto): RoadmapSummaryDto {
+  return {
+    id: roadmap.id,
+    goalId: roadmap.goalId,
+    version: roadmap.version,
+    status: roadmap.status,
+    summary: roadmap.summary,
+    approvedAt: roadmap.approvedAt,
+    createdAt: roadmap.createdAt,
+    finishedReason: roadmap.finishedReason,
+  };
+}
+
+async function buildRoadmapDto(
+  db: D1Database,
+  row: RoadmapJoinRow
+): Promise<RoadmapDto> {
   const conceptRows = await allRows<ConceptRow>(
     db,
     "SELECT * FROM concepts WHERE roadmap_id = ? ORDER BY position ASC",
-    roadmap.id
+    row.id
   );
   const prerequisiteRows = await allRows<PrerequisiteRow>(
     db,
     "SELECT cp.concept_id, c.id AS prereq_id, c.title AS prereq_title FROM concept_prerequisites cp JOIN concepts c ON c.id = cp.prerequisite_id WHERE cp.concept_id IN (SELECT id FROM concepts WHERE roadmap_id = ?) ORDER BY c.position ASC",
-    roadmap.id
+    row.id
   );
   const sourceRows = await allRows<ConceptSourceRow>(
     db,
     "SELECT cs.concept_id, s.url, s.title, s.publisher, s.fetched_at, s.quote, s.kind FROM concept_sources cs JOIN sources s ON s.id = cs.source_id WHERE cs.concept_id IN (SELECT id FROM concepts WHERE roadmap_id = ?) ORDER BY s.title ASC",
-    roadmap.id
+    row.id
   );
 
   const prerequisitesByConcept = new Map<string, PrerequisiteDto[]>();
-  for (const row of prerequisiteRows) {
-    const list = prerequisitesByConcept.get(row.concept_id) ?? [];
-    list.push({ id: row.prereq_id, title: row.prereq_title });
-    prerequisitesByConcept.set(row.concept_id, list);
+  for (const item of prerequisiteRows) {
+    const list = prerequisitesByConcept.get(item.concept_id) ?? [];
+    list.push({ id: item.prereq_id, title: item.prereq_title });
+    prerequisitesByConcept.set(item.concept_id, list);
   }
   const sourcesByConcept = new Map<string, ConceptSourceDto[]>();
-  for (const row of sourceRows) {
-    const list = sourcesByConcept.get(row.concept_id) ?? [];
+  for (const item of sourceRows) {
+    const list = sourcesByConcept.get(item.concept_id) ?? [];
     list.push({
-      url: row.url,
-      title: row.title,
-      publisher: row.publisher,
-      fetchedAt: row.fetched_at,
-      quote: row.quote,
-      kind: row.kind === "video" ? "video" : "article",
+      url: item.url,
+      title: item.title,
+      publisher: item.publisher,
+      fetchedAt: item.fetched_at,
+      quote: item.quote,
+      kind: item.kind === "video" ? "video" : "article",
     });
-    sourcesByConcept.set(row.concept_id, list);
+    sourcesByConcept.set(item.concept_id, list);
   }
 
-  const concepts: ConceptDto[] = conceptRows.map((row) => ({
-    id: row.id,
-    title: row.title,
-    objective: row.objective,
-    why: row.why,
-    masteryCriteria: parseStringArray(row.mastery_criteria),
-    position: row.position,
-    status: row.status,
-    prerequisites: prerequisitesByConcept.get(row.id) ?? [],
-    sources: sourcesByConcept.get(row.id) ?? [],
+  const concepts: ConceptDto[] = conceptRows.map((concept) => ({
+    id: concept.id,
+    title: concept.title,
+    objective: concept.objective,
+    why: concept.why,
+    masteryCriteria: parseStringArray(concept.mastery_criteria),
+    position: concept.position,
+    status: concept.status,
+    prerequisites: prerequisitesByConcept.get(concept.id) ?? [],
+    sources: sourcesByConcept.get(concept.id) ?? [],
   }));
 
   return {
-    id: roadmap.id,
-    goalId: roadmap.goal_id,
-    version: roadmap.version,
-    status: roadmap.status,
-    summary: roadmap.summary,
-    approvedAt: roadmap.approved_at,
-    createdAt: roadmap.created_at,
-    goal: toGoalDto(goal),
+    ...toRoadmapSummary(row),
+    goal: toJoinedGoalDto(row),
     concepts,
+  };
+}
+
+function listActiveRoadmapRows(db: D1Database): Promise<RoadmapJoinRow[]> {
+  return allRows<RoadmapJoinRow>(
+    db,
+    `${ACTIVE_ROADMAP_SELECT} WHERE r.status = 'active' AND g.status = 'active' ${ACTIVE_ROADMAP_ORDER}`
+  );
+}
+
+export async function listActiveRoadmaps(
+  db: D1Database
+): Promise<RoadmapDto[]> {
+  const rows = await listActiveRoadmapRows(db);
+  return Promise.all(rows.map((row) => buildRoadmapDto(db, row)));
+}
+
+export async function getActiveRoadmapById(
+  db: D1Database,
+  roadmapId: string
+): Promise<RoadmapDto | null> {
+  const row = await firstRow<RoadmapJoinRow>(
+    db,
+    `${ACTIVE_ROADMAP_SELECT} WHERE r.id = ? AND r.status = 'active' AND g.status = 'active'`,
+    roadmapId
+  );
+  return row ? buildRoadmapDto(db, row) : null;
+}
+
+export async function getRoadmapById(
+  db: D1Database,
+  roadmapId: string
+): Promise<RoadmapDto | null> {
+  const row = await firstRow<RoadmapJoinRow>(
+    db,
+    `${ACTIVE_ROADMAP_SELECT} WHERE r.id = ?`,
+    roadmapId
+  );
+  return row ? buildRoadmapDto(db, row) : null;
+}
+
+export async function countActiveRoadmaps(db: D1Database): Promise<number> {
+  const row = await firstRow<{ total: number }>(
+    db,
+    "SELECT COUNT(*) AS total FROM roadmaps r JOIN goals g ON g.id = r.goal_id WHERE r.status = 'active' AND g.status = 'active'"
+  );
+  return Number(row?.total ?? 0);
+}
+
+async function assertActiveRoadmapSlot(db: D1Database): Promise<void> {
+  if ((await countActiveRoadmaps(db)) >= MAX_ACTIVE_ROADMAPS) {
+    throw new RoadmapError(
+      "active_roadmap_limit",
+      "Selesaikan atau arsipkan salah satu roadmap dulu.",
+      409
+    );
+  }
+}
+
+async function readSelectedRoadmapId(db: D1Database): Promise<string | null> {
+  const row = await firstRow<{ value: string }>(
+    db,
+    "SELECT value FROM settings WHERE key = ?",
+    SELECTED_ROADMAP_KEY
+  );
+  const value = row?.value?.trim() ?? "";
+  return value || null;
+}
+
+async function writeSelectedRoadmapId(
+  db: D1Database,
+  roadmapId: string | null
+): Promise<void> {
+  if (roadmapId) {
+    await runQuery(
+      db,
+      "INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+      SELECTED_ROADMAP_KEY,
+      roadmapId,
+      nowIso()
+    );
+    return;
+  }
+  await runQuery(
+    db,
+    "DELETE FROM settings WHERE key = ?",
+    SELECTED_ROADMAP_KEY
+  );
+}
+
+export async function getSelectedRoadmapId(
+  db: D1Database
+): Promise<string | null> {
+  const activeRows = await allRows<{ id: string }>(
+    db,
+    `SELECT r.id FROM roadmaps r JOIN goals g ON g.id = r.goal_id WHERE r.status = 'active' AND g.status = 'active' ${ACTIVE_ROADMAP_ORDER}`
+  );
+  const activeIds = new Set(activeRows.map((row) => row.id));
+  const stored = await readSelectedRoadmapId(db);
+  if (stored && activeIds.has(stored)) {
+    return stored;
+  }
+  const fallback = activeRows[0]?.id ?? null;
+  if (stored !== fallback) {
+    await writeSelectedRoadmapId(db, fallback);
+  }
+  return fallback;
+}
+
+export async function getSelectedRoadmap(
+  db: D1Database
+): Promise<RoadmapDto | null> {
+  const roadmapId = await getSelectedRoadmapId(db);
+  return roadmapId ? getActiveRoadmapById(db, roadmapId) : null;
+}
+
+export async function selectRoadmap(
+  db: D1Database,
+  roadmapId: string
+): Promise<void> {
+  const row = await firstRow<{ id: string }>(
+    db,
+    "SELECT r.id FROM roadmaps r JOIN goals g ON g.id = r.goal_id WHERE r.id = ? AND r.status = 'active' AND g.status = 'active'",
+    roadmapId
+  );
+  if (!row) {
+    throw new RoadmapError(
+      "roadmap_not_found",
+      "Roadmap aktif tidak ditemukan.",
+      404
+    );
+  }
+  await writeSelectedRoadmapId(db, roadmapId);
+}
+
+function terminalRoadmapStatements(
+  db: D1Database,
+  roadmapId: string,
+  goalId: string,
+  reason: FinishedReason,
+  now: string
+): D1PreparedStatement[] {
+  return [
+    db
+      .prepare(
+        "UPDATE roadmaps SET status = 'archived', finished_reason = ? WHERE id = ? AND status = 'active'"
+      )
+      .bind(reason, roadmapId),
+    db
+      .prepare(
+        "UPDATE goals SET status = 'archived', updated_at = ? WHERE id = ? AND status = 'active'"
+      )
+      .bind(now, goalId),
+    db
+      .prepare(
+        "UPDATE roadmap_proposals SET status = 'rejected', resolved_at = ? WHERE roadmap_id = ? AND status = 'pending'"
+      )
+      .bind(now, roadmapId),
+  ];
+}
+
+export async function archiveRoadmap(
+  db: D1Database,
+  roadmapId: string
+): Promise<{ selectedRoadmapId: string | null }> {
+  const row = await firstRow<RoadmapJoinRow>(
+    db,
+    `${ACTIVE_ROADMAP_SELECT} WHERE r.id = ?`,
+    roadmapId
+  );
+  if (!row) {
+    throw new RoadmapError(
+      "roadmap_not_found",
+      "Roadmap tidak ditemukan.",
+      404
+    );
+  }
+  if (row.status !== "active" || row.goal_status !== "active") {
+    throw new RoadmapError(
+      "roadmap_not_active",
+      "Roadmap sudah selesai atau diarsipkan.",
+      409
+    );
+  }
+  await db.batch(
+    terminalRoadmapStatements(db, row.id, row.goal_id, "manual", nowIso())
+  );
+  return { selectedRoadmapId: await getSelectedRoadmapId(db) };
+}
+
+export async function completeRoadmapIfAllMastered(
+  db: D1Database,
+  roadmapId: string
+): Promise<boolean> {
+  const counts = await firstRow<{ mastered: number | null; total: number }>(
+    db,
+    "SELECT COUNT(*) AS total, SUM(CASE WHEN status = 'mastered' THEN 1 ELSE 0 END) AS mastered FROM concepts WHERE roadmap_id = ?",
+    roadmapId
+  );
+  const total = Number(counts?.total ?? 0);
+  const mastered = Number(counts?.mastered ?? 0);
+  if (total === 0 || mastered !== total) {
+    return false;
+  }
+  const row = await firstRow<RoadmapJoinRow>(
+    db,
+    `${ACTIVE_ROADMAP_SELECT} WHERE r.id = ?`,
+    roadmapId
+  );
+  if (row?.status !== "active" || row.goal_status !== "active") {
+    return false;
+  }
+  await db.batch(
+    terminalRoadmapStatements(db, row.id, row.goal_id, "completed", nowIso())
+  );
+  await getSelectedRoadmapId(db);
+  return true;
+}
+
+export async function listRoadmapsOverview(
+  db: D1Database
+): Promise<RoadmapListDto> {
+  const selectedRoadmapId = await getSelectedRoadmapId(db);
+  const [activeRows, finishedRows] = await Promise.all([
+    listActiveRoadmapRows(db),
+    allRows<RoadmapJoinRow>(
+      db,
+      `${ACTIVE_ROADMAP_SELECT} WHERE r.status = 'archived' ${ACTIVE_ROADMAP_ORDER}`
+    ),
+  ]);
+  const ids = [...activeRows, ...finishedRows].map((row) => row.id);
+  const progress = new Map<string, { mastered: number; total: number }>();
+  if (ids.length > 0) {
+    const placeholders = ids.map(() => "?").join(", ");
+    const rows = await allRows<{
+      mastered: number | null;
+      roadmap_id: string;
+      total: number;
+    }>(
+      db,
+      `SELECT roadmap_id, COUNT(*) AS total, SUM(CASE WHEN status = 'mastered' THEN 1 ELSE 0 END) AS mastered FROM concepts WHERE roadmap_id IN (${placeholders}) GROUP BY roadmap_id`,
+      ...ids
+    );
+    for (const row of rows) {
+      progress.set(row.roadmap_id, {
+        mastered: Number(row.mastered ?? 0),
+        total: Number(row.total),
+      });
+    }
+  }
+  const toItem = (row: RoadmapJoinRow): RoadmapListItemDto => ({
+    goal: toJoinedGoalDto(row),
+    roadmap: toRoadmapSummary(row),
+    progress: progress.get(row.id) ?? { mastered: 0, total: 0 },
+  });
+  return {
+    selectedRoadmapId,
+    active: activeRows.map(toItem),
+    finished: finishedRows.map(toItem),
   };
 }

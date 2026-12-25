@@ -70,6 +70,7 @@ export type ChatStreamEvent =
   | { code: string; message: string; type: "error" }
   | {
       messageId: string;
+      onboardingOutcome: string | null;
       proposalIds: string[];
       sources: ConceptSourceDto[];
       type: "done";

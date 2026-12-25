@@ -189,16 +189,17 @@ interface SeededRoadmap {
 
 async function seedRoadmap(
   statuses: ConceptStatus[] = ["available", "locked"],
-  titles: string[] = ["Konsep Satu", "Konsep Dua"]
+  titles: string[] = ["Konsep Satu", "Konsep Dua"],
+  options: { createdAt?: string; title?: string } = {}
 ): Promise<SeededRoadmap> {
   const goalId = crypto.randomUUID();
   const roadmapId = crypto.randomUUID();
-  const now = new Date().toISOString();
+  const now = options.createdAt ?? new Date().toISOString();
   const conceptIds = statuses.map(() => crypto.randomUUID());
   const statements: D1PreparedStatement[] = [
     env.DB.prepare(
-      "INSERT INTO goals (id, title, outcome, level, minutes_per_day, days_per_week, status, created_at, updated_at) VALUES (?, 'Goal Uji', 'Menguasai konsep uji', 'pemula', 20, 5, 'active', ?, ?)"
-    ).bind(goalId, now, now),
+      "INSERT INTO goals (id, title, outcome, level, minutes_per_day, days_per_week, status, created_at, updated_at) VALUES (?, ?, 'Menguasai konsep uji', 'pemula', 20, 5, 'active', ?, ?)"
+    ).bind(goalId, options.title ?? "Goal Uji", now, now),
     env.DB.prepare(
       "INSERT INTO roadmaps (id, goal_id, version, status, summary, approved_at, created_at) VALUES (?, ?, 1, 'active', 'Ringkasan roadmap uji.', ?, ?)"
     ).bind(roadmapId, goalId, now, now),
@@ -371,6 +372,7 @@ describe("POST /api/chat dasar", () => {
       "search_web",
       "fetch_page",
       "propose_roadmap_update",
+      "open_onboarding",
     ]);
 
     const rows = await env.DB.prepare(
@@ -1116,5 +1118,148 @@ describe("ringkasan bergulir", () => {
     );
     expect(map.chat_summary).toBe("Ringkasan baru dari AI.");
     expect(map.chat_summary_count).toBe("27"); // total 35 + 2 pesan baru = 37; cutoff 37 - 10 = 27
+  });
+});
+
+describe("chat multi-roadmap", () => {
+  it("proposal menarget roadmap terpilih (bukan terbaru) dan prompt memuat semua roadmap aktif", async () => {
+    await createProvider();
+    const selectedRoadmap = await seedRoadmap(
+      ["available", "locked"],
+      ["Konsep Lama", "Kedua Lama"],
+      { createdAt: "2026-12-20T00:00:00.000Z", title: "Goal Lama" }
+    );
+    const newestRoadmap = await seedRoadmap(["available"], ["Konsep Baru"], {
+      createdAt: "2026-12-22T00:00:00.000Z",
+      title: "Goal Baru",
+    });
+    const [conceptId] = selectedRoadmap.conceptIds;
+    if (!conceptId) {
+      expect.unreachable();
+      return;
+    }
+    const selectRes = await SELF.fetch(
+      `${API}/roadmaps/${selectedRoadmap.roadmapId}/select`,
+      { method: "POST" }
+    );
+    expect(selectRes.status).toBe(200);
+    const calls = mockAiQueues([
+      sseToolCall("call_selected", "propose_roadmap_update", {
+        summary: "Perjelas konsep di roadmap terpilih",
+        operations: [
+          {
+            op: "update_concept",
+            concept_id: conceptId,
+            title: "Konsep Lama Revisi",
+          },
+        ],
+      }),
+      sseText("Usulan menunggu persetujuan di halaman Roadmap."),
+    ]);
+
+    const res = await chatPost("Perjelas konsep pertama di roadmap ini");
+    expect(res.status).toBe(200);
+    const events = parseSse(await res.text());
+    const done = events.find(
+      (event): event is Extract<ChatStreamEvent, { type: "done" }> =>
+        event.type === "done"
+    );
+    expect(done?.proposalIds).toHaveLength(1);
+
+    const system = (
+      (calls[0]?.body.messages ?? []) as Array<{ content: string }>
+    )[0]?.content;
+    expect(system).toContain('Roadmap terpilih untuk chat: "Goal Lama"');
+    expect(system).toContain("Goal Baru");
+    expect(system).toContain("Gabung roadmap yang ada atau buat roadmap baru?");
+    expect(system).toContain("open_onboarding");
+    expect(system).toContain(
+      "Selesaikan atau arsipkan salah satu roadmap dulu."
+    );
+
+    const pending = await env.DB.prepare(
+      "SELECT roadmap_id, status FROM roadmap_proposals"
+    ).all<{ roadmap_id: string; status: string }>();
+    expect(pending.results).toEqual([
+      { roadmap_id: selectedRoadmap.roadmapId, status: "pending" },
+    ]);
+    expect(pending.results[0]?.roadmap_id).not.toBe(newestRoadmap.roadmapId);
+  });
+
+  it("open_onboarding mengisi outcome saat slot tersedia dan menolak saat sudah 3 roadmap aktif", async () => {
+    await createProvider();
+    await seedRoadmap(["available"], ["Konsep Satu"], {
+      createdAt: "2026-12-20T00:00:00.000Z",
+      title: "Goal Satu",
+    });
+    const calls = mockAiQueues([
+      sseToolCall("call_open", "open_onboarding", {
+        outcome: "Belajar Rust untuk CLI harian",
+      }),
+      sseText("Onboarding sudah disiapkan; tekan Buat roadmap."),
+    ]);
+    const res = await chatPost("Mau belajar Rust untuk CLI harian");
+    expect(res.status).toBe(200);
+    const events = parseSse(await res.text());
+    const done = events.find(
+      (event): event is Extract<ChatStreamEvent, { type: "done" }> =>
+        event.type === "done"
+    );
+    expect(done?.onboardingOutcome).toBe("Belajar Rust untuk CLI harian");
+    const toolMessages = (
+      (calls[1]?.body.messages ?? []) as Array<{
+        content: string;
+        role: string;
+      }>
+    ).filter((message) => message.role === "tool");
+    const toolOutput = JSON.parse(toolMessages[0]?.content ?? "{}") as {
+      action?: string;
+      ok?: boolean;
+    };
+    expect(toolOutput).toMatchObject({
+      ok: true,
+      action: "open_onboarding",
+    });
+    const goalCount = await env.DB.prepare(
+      "SELECT COUNT(*) AS total FROM goals"
+    ).first<{ total: number }>();
+    expect(goalCount?.total).toBe(1);
+
+    await seedRoadmap(["available"], ["Konsep Dua"], {
+      createdAt: "2026-12-21T00:00:00.000Z",
+      title: "Goal Dua",
+    });
+    await seedRoadmap(["available"], ["Konsep Tiga"], {
+      createdAt: "2026-12-22T00:00:00.000Z",
+      title: "Goal Tiga",
+    });
+    vi.restoreAllMocks();
+    const blockedCalls = mockAiQueues([
+      sseToolCall("call_open_blocked", "open_onboarding", {
+        outcome: "Belajar Rust untuk CLI harian",
+      }),
+      sseText("Selesaikan atau arsipkan salah satu roadmap dulu."),
+    ]);
+    const blockedRes = await chatPost("Mau belajar Rust lagi");
+    expect(blockedRes.status).toBe(200);
+    const blockedEvents = parseSse(await blockedRes.text());
+    const blockedDone = blockedEvents.find(
+      (event): event is Extract<ChatStreamEvent, { type: "done" }> =>
+        event.type === "done"
+    );
+    expect(blockedDone?.onboardingOutcome).toBeNull();
+    const blockedToolMessages = (
+      (blockedCalls[1]?.body.messages ?? []) as Array<{
+        content: string;
+        role: string;
+      }>
+    ).filter((message) => message.role === "tool");
+    expect(blockedToolMessages[0]?.content.toLowerCase()).toContain(
+      "selesaikan atau arsipkan salah satu roadmap dulu"
+    );
+    const timeline = await env.DB.prepare(
+      "SELECT COUNT(*) AS total FROM chat_messages WHERE role = 'assistant'"
+    ).first<{ total: number }>();
+    expect(timeline?.total).toBe(2);
   });
 });

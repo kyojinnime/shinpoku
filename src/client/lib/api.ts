@@ -9,6 +9,7 @@ import type {
   GoalDto,
   GoalInput,
   RoadmapDto,
+  RoadmapListDto,
 } from "../../shared/roadmap";
 import type {
   AnswerResultDto,
@@ -164,8 +165,28 @@ export const api = {
   listGoals: async () =>
     (await request<{ goals: GoalDto[] }>("/api/goals")).goals,
 
-  getRoadmap: async () =>
-    (await request<{ roadmap: RoadmapDto }>("/api/roadmap")).roadmap,
+  getRoadmaps: () => request<RoadmapListDto>("/api/roadmaps"),
+
+  getRoadmap: async (roadmapId?: string) =>
+    (
+      await request<{ roadmap: RoadmapDto }>(
+        roadmapId
+          ? `/api/roadmap?roadmapId=${encodeURIComponent(roadmapId)}`
+          : "/api/roadmap"
+      )
+    ).roadmap,
+
+  selectRoadmap: (roadmapId: string) =>
+    request<{ selectedRoadmapId: string }>(
+      `/api/roadmaps/${encodeURIComponent(roadmapId)}/select`,
+      { method: "POST" }
+    ),
+
+  archiveRoadmap: (roadmapId: string) =>
+    request<{ ok: true; selectedRoadmapId: string | null }>(
+      `/api/roadmaps/${encodeURIComponent(roadmapId)}/archive`,
+      { method: "POST" }
+    ),
 
   createGoal: (input: GoalInput) =>
     request<CreateGoalResult>("/api/goals", {
@@ -175,33 +196,50 @@ export const api = {
 
   getToday: () => request<TodayResponse>("/api/today"),
 
-  getTodayLesson: () => request<TodayLessonDto>("/api/today/lesson"),
+  getTodayLesson: (roadmapId?: string) =>
+    request<TodayLessonDto>(
+      roadmapId
+        ? `/api/today/lesson?roadmapId=${encodeURIComponent(roadmapId)}`
+        : "/api/today/lesson"
+    ),
 
-  submitQuickCheck: (input: { optionIndex: number; questionIndex: number }) =>
+  submitQuickCheck: (input: {
+    optionIndex: number;
+    questionIndex: number;
+    roadmapId?: string;
+  }) =>
     request<QuickCheckResultDto>("/api/today/quick-check", {
       method: "POST",
       body: JSON.stringify(input),
     }),
 
-  submitRecall: (input: { answer: string; reviewItemId: string }) =>
+  submitRecall: (input: {
+    answer: string;
+    reviewItemId: string;
+    roadmapId?: string;
+  }) =>
     request<AnswerResultDto>("/api/today/recall", {
       method: "POST",
       body: JSON.stringify(input),
     }),
 
-  submitTeachBack: (input: { answer: string }) =>
+  submitTeachBack: (input: { answer: string; roadmapId?: string }) =>
     request<AnswerResultDto>("/api/today/teach-back", {
       method: "POST",
       body: JSON.stringify(input),
     }),
 
-  submitApplication: (input: { answer: string }) =>
+  submitApplication: (input: { answer: string; roadmapId?: string }) =>
     request<AnswerResultDto>("/api/today/application", {
       method: "POST",
       body: JSON.stringify(input),
     }),
 
-  submitSelfCheck: (input: { answerId: string; passed: boolean }) =>
+  submitSelfCheck: (input: {
+    answerId: string;
+    passed: boolean;
+    roadmapId?: string;
+  }) =>
     request<AnswerResultDto>("/api/today/self-check", {
       method: "POST",
       body: JSON.stringify(input),
@@ -211,12 +249,17 @@ export const api = {
     (await request<{ messages: ChatMessageDto[] }>("/api/chat/messages"))
       .messages,
 
-  getProposals: async () =>
-    (
+  getProposals: async (roadmapId?: string) => {
+    const params = new URLSearchParams({ status: "pending" });
+    if (roadmapId) {
+      params.set("roadmapId", roadmapId);
+    }
+    return (
       await request<{ proposals: RoadmapProposalDto[] }>(
-        "/api/roadmap/proposals?status=pending"
+        `/api/roadmap/proposals?${params.toString()}`
       )
-    ).proposals,
+    ).proposals;
+  },
 
   approveProposal: (id: string) =>
     request<{ proposal: RoadmapProposalDto; roadmap: RoadmapDto | null }>(

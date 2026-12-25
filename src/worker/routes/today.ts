@@ -53,7 +53,8 @@ todayRoutes.get("/", async (c) => {
 
 todayRoutes.get("/lesson", async (c) => {
   try {
-    return c.json(await getTodayLesson(c.env));
+    const roadmapId = c.req.query("roadmapId")?.trim() || undefined;
+    return c.json(await getTodayLesson(c.env, roadmapId));
   } catch (error) {
     return handleError(c, error);
   }

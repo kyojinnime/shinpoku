@@ -12,7 +12,7 @@ import { generateAI, streamAI } from "./ai";
 import type { ChatToolState } from "./chat-tools";
 import { CHAT_TOOLS, executeChatTool, MAX_CHAT_SOURCES } from "./chat-tools";
 import { buildChatSystemPrompt } from "./prompts";
-import { getActiveRoadmap } from "./roadmap";
+import { getSelectedRoadmapId, listActiveRoadmaps } from "./roadmap";
 
 const HISTORY_LIMIT = 10;
 const SUMMARY_TRIGGER = 20;
@@ -243,16 +243,19 @@ export async function runChat(
     message,
     now
   );
-  const [history, chatSettings, roadmap] = await Promise.all([
-    loadRecentHistory(env.DB),
-    readChatSettings(env.DB),
-    getActiveRoadmap(env.DB),
-  ]);
+  const [history, chatSettings, roadmaps, selectedRoadmapId] =
+    await Promise.all([
+      loadRecentHistory(env.DB),
+      readChatSettings(env.DB),
+      listActiveRoadmaps(env.DB),
+      getSelectedRoadmapId(env.DB),
+    ]);
   const working: ChatMessage[] = [
     {
       role: "system",
       content: buildChatSystemPrompt({
-        roadmap,
+        roadmaps,
+        selectedRoadmapId,
         summary: chatSettings.summary,
         tutorContext: tutorContext ?? null,
       }),
@@ -263,6 +266,7 @@ export async function runChat(
     searchCount: 0,
     proposalIds: [],
     sources: [],
+    onboardingOutcome: null,
   };
 
   for (let step = 0; step <= MAX_TOOL_STEPS; step += 1) {
@@ -295,6 +299,7 @@ export async function runChat(
     send({
       type: "done",
       messageId: assistantId,
+      onboardingOutcome: state.onboardingOutcome,
       proposalIds: state.proposalIds,
       sources: state.sources,
     });

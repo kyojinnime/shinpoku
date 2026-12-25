@@ -14,6 +14,7 @@ import type {
   TodayLessonDto,
   TodayRecallItemDto,
   TodayResponse,
+  TodayRoadmapDto,
 } from "../../shared/session";
 import { allRows, firstRow, newId, nowIso, runQuery } from "../db";
 import type { Env } from "../env";
@@ -42,7 +43,15 @@ import {
   buildReviewGradingMessages,
   buildTeachBackGradingMessages,
 } from "./prompts";
-import { getActiveRoadmap, getConceptSources } from "./roadmap";
+import {
+  completeRoadmapIfAllMastered,
+  getActiveRoadmapById,
+  getConceptSources,
+  getSelectedRoadmap,
+  getSelectedRoadmapId,
+  listActiveRoadmaps,
+  toRoadmapSummaryDto,
+} from "./roadmap";
 
 export class SessionError extends Error {
   readonly code: string;
@@ -300,20 +309,26 @@ async function ensureTodaySession(
 }
 
 async function loadTodayContext(
-  env: Pick<Env, "APP_SECRET" | "DB">
+  env: Pick<Env, "APP_SECRET" | "DB">,
+  roadmapId?: string
 ): Promise<TodayContext> {
-  const roadmap = await getActiveRoadmap(env.DB);
+  const roadmap = roadmapId
+    ? await getActiveRoadmapById(env.DB, roadmapId)
+    : await getSelectedRoadmap(env.DB);
   if (!roadmap) {
     throw new SessionError(
       "roadmap_not_found",
-      "Belum ada goal atau roadmap. Buat goal pertamamu dulu.",
+      roadmapId
+        ? "Roadmap aktif tidak ditemukan."
+        : "Belum ada goal atau roadmap. Buat goal pertamamu dulu.",
       404
     );
   }
   const timezone = await getTimezone(env.DB);
   const today = toLocalDateString(new Date(), timezone);
   const session = await ensureTodaySession(env, roadmap, today);
-  const freshRoadmap = (await getActiveRoadmap(env.DB)) ?? roadmap;
+  const freshRoadmap =
+    (await getActiveRoadmapById(env.DB, roadmap.id)) ?? roadmap;
   return {
     roadmap: freshRoadmap,
     today,
@@ -354,21 +369,24 @@ function toTodayConcept(concept: ConceptDto): TodayConceptDto {
   };
 }
 
-async function buildTodayResponse(
+async function buildTodayRoadmapResponse(
   db: D1Database,
   roadmap: RoadmapDto,
   session: SessionRow
-): Promise<TodayResponse> {
+): Promise<TodayRoadmapDto> {
   const mastered = roadmap.concepts.filter(
     (concept) => concept.status === "mastered"
   ).length;
   const content = parseSessionContent(session.content);
+  const base = {
+    goal: roadmap.goal,
+    progress: { mastered, total: roadmap.concepts.length },
+    roadmap: toRoadmapSummaryDto(roadmap),
+  };
 
   if (session.status !== "active") {
     return {
-      goal: roadmap.goal,
-      localDate: session.local_date,
-      progress: { mastered, total: roadmap.concepts.length },
+      ...base,
       session: {
         id: session.id,
         localDate: session.local_date,
@@ -406,7 +424,7 @@ async function buildTodayResponse(
   const conceptRow = content.newConceptId
     ? roadmap.concepts.find((item) => item.id === content.newConceptId)
     : undefined;
-  let conceptStage: TodayResponse["session"]["conceptStage"] = null;
+  let conceptStage: TodayRoadmapDto["session"]["conceptStage"] = null;
   if (conceptRow) {
     const state = await loadConceptState(db, conceptRow.id);
     if (state.teach_back_passed === 1) {
@@ -419,9 +437,7 @@ async function buildTodayResponse(
   }
 
   return {
-    goal: roadmap.goal,
-    localDate: session.local_date,
-    progress: { mastered, total: roadmap.concepts.length },
+    ...base,
     session: {
       id: session.id,
       localDate: session.local_date,
@@ -438,14 +454,38 @@ async function buildTodayResponse(
 export async function getToday(
   env: Pick<Env, "APP_SECRET" | "DB">
 ): Promise<TodayResponse> {
-  const context = await loadTodayContext(env);
-  return buildTodayResponse(env.DB, context.roadmap, context.session);
+  const timezone = await getTimezone(env.DB);
+  const today = toLocalDateString(new Date(), timezone);
+  const roadmaps = await listActiveRoadmaps(env.DB);
+  if (roadmaps.length === 0) {
+    throw new SessionError(
+      "roadmap_not_found",
+      "Belum ada goal atau roadmap. Buat goal pertamamu dulu.",
+      404
+    );
+  }
+  const sessions = new Map<string, SessionRow>();
+  for (const roadmap of roadmaps) {
+    // biome-ignore lint/performance/noAwaitInLoops: sesi tiap roadmap disiapkan berurutan agar tulis D1 tidak saling balapan
+    sessions.set(roadmap.goalId, await ensureTodaySession(env, roadmap, today));
+  }
+  const freshRoadmaps = await listActiveRoadmaps(env.DB);
+  const items: TodayRoadmapDto[] = [];
+  for (const roadmap of freshRoadmaps) {
+    const session = sessions.get(roadmap.goalId);
+    if (session) {
+      // biome-ignore lint/performance/noAwaitInLoops: butuh status Concept terbaru setelah sesi disiapkan
+      items.push(await buildTodayRoadmapResponse(env.DB, roadmap, session));
+    }
+  }
+  return { localDate: today, roadmaps: items };
 }
 
 async function requireActiveSession(
-  env: Pick<Env, "APP_SECRET" | "DB">
+  env: Pick<Env, "APP_SECRET" | "DB">,
+  roadmapId?: string
 ): Promise<TodayContext> {
-  const context = await loadTodayContext(env);
+  const context = await loadTodayContext(env, roadmapId);
   if (context.session.status !== "active") {
     throw new SessionError(
       "session_completed",
@@ -842,9 +882,9 @@ async function finalizeReviewAnswer(
 
 async function submitReviewAnswer(
   env: Pick<Env, "APP_SECRET" | "DB">,
-  input: { answer: string; reviewItemId: string }
+  input: { answer: string; reviewItemId: string; roadmapId?: string }
 ): Promise<AnswerResultDto> {
-  const context = await requireActiveSession(env);
+  const context = await requireActiveSession(env, input.roadmapId);
   if (!context.content.dueReviewItemIds.includes(input.reviewItemId)) {
     throw new SessionError(
       "invalid_review_item",
@@ -992,9 +1032,10 @@ async function ensureApplicationOnlyContent(
 }
 
 export async function getTodayLesson(
-  env: Pick<Env, "APP_SECRET" | "DB">
+  env: Pick<Env, "APP_SECRET" | "DB">,
+  roadmapId?: string
 ): Promise<TodayLessonDto> {
-  const context = await requireActiveSession(env);
+  const context = await requireActiveSession(env, roadmapId);
   const loaded = await ensureLessonForSession(env, context);
   const { concept, content: initialContent, ensured, state } = loaded;
   let content = initialContent;
@@ -1027,9 +1068,9 @@ export async function getTodayLesson(
 
 export async function submitQuickCheck(
   env: Pick<Env, "APP_SECRET" | "DB">,
-  input: { optionIndex: number; questionIndex: number }
+  input: { optionIndex: number; questionIndex: number; roadmapId?: string }
 ): Promise<QuickCheckResultDto> {
-  const context = await requireActiveSession(env);
+  const context = await requireActiveSession(env, input.roadmapId);
   const loaded = await ensureLessonForSession(env, context);
   if (loaded.state.teach_back_passed === 1) {
     throw new SessionError(
@@ -1172,9 +1213,9 @@ async function finalizeTeachBackAnswer(
 
 async function submitTeachBackAnswer(
   env: Pick<Env, "APP_SECRET" | "DB">,
-  input: { answer: string }
+  input: { answer: string; roadmapId?: string }
 ): Promise<AnswerResultDto> {
-  const context = await requireActiveSession(env);
+  const context = await requireActiveSession(env, input.roadmapId);
   const loaded = await ensureLessonForSession(env, context);
   const { concept, content, ensured, state } = loaded;
   if (state.teach_back_passed === 1) {
@@ -1324,6 +1365,11 @@ async function finalizeApplicationAnswer(
 
   let schedule: ScheduleDto | null = null;
   if (input.passed) {
+    const completesRoadmap =
+      context.roadmap.concepts.length > 0 &&
+      context.roadmap.concepts.every(
+        (item) => item.id === concept.id || item.status === "mastered"
+      );
     const dueAt = computeDueDate(context.today, 1);
     schedule = { intervalDays: 1, dueAt };
     const reviewContent = reviewContentForKind("recall", lessonContent, {
@@ -1351,8 +1397,26 @@ async function finalizeApplicationAnswer(
         "UPDATE sessions SET status = 'completed', completed_at = ? WHERE id = ?"
       ).bind(now, context.session.id)
     );
+    if (completesRoadmap) {
+      statements.push(
+        env.DB.prepare(
+          "UPDATE roadmaps SET status = 'archived', finished_reason = 'completed' WHERE id = ? AND status = 'active'"
+        ).bind(context.roadmap.id),
+        env.DB.prepare(
+          "UPDATE goals SET status = 'archived', updated_at = ? WHERE id = ? AND status = 'active'"
+        ).bind(now, context.roadmap.goalId),
+        env.DB.prepare(
+          "UPDATE roadmap_proposals SET status = 'rejected', resolved_at = ? WHERE roadmap_id = ? AND status = 'pending'"
+        ).bind(now, context.roadmap.id)
+      );
+    }
     await env.DB.batch(statements);
     await unlockEligibleConcepts(env.DB, context.roadmap.id);
+    if (completesRoadmap) {
+      await getSelectedRoadmapId(env.DB);
+    } else {
+      await completeRoadmapIfAllMastered(env.DB, context.roadmap.id);
+    }
   } else if (input.attemptsUsed >= MAX_CONCEPT_ATTEMPTS) {
     statements.push(
       env.DB.prepare(
@@ -1396,9 +1460,9 @@ async function finalizeApplicationAnswer(
 
 async function submitApplicationAnswer(
   env: Pick<Env, "APP_SECRET" | "DB">,
-  input: { answer: string }
+  input: { answer: string; roadmapId?: string }
 ): Promise<AnswerResultDto> {
-  const context = await requireActiveSession(env);
+  const context = await requireActiveSession(env, input.roadmapId);
   const loaded = await ensureLessonForSession(env, context);
   const { concept, content: initialContent, ensured, state } = loaded;
   let content = initialContent;
@@ -1614,9 +1678,9 @@ async function selfCheckApplication(
 
 async function submitSelfCheck(
   env: Pick<Env, "APP_SECRET" | "DB">,
-  input: { answerId: string; passed: boolean }
+  input: { answerId: string; passed: boolean; roadmapId?: string }
 ): Promise<AnswerResultDto> {
-  const context = await requireActiveSession(env);
+  const context = await requireActiveSession(env, input.roadmapId);
   const answer = await firstRow<SessionAnswerRow>(
     env.DB,
     "SELECT * FROM session_answers WHERE id = ? AND session_id = ?",
@@ -1645,28 +1709,28 @@ async function submitSelfCheck(
 
 export function submitRecall(
   env: Pick<Env, "APP_SECRET" | "DB">,
-  input: { answer: string; reviewItemId: string }
+  input: { answer: string; reviewItemId: string; roadmapId?: string }
 ): Promise<AnswerResultDto> {
   return submitReviewAnswer(env, input);
 }
 
 export function submitTeachBack(
   env: Pick<Env, "APP_SECRET" | "DB">,
-  input: { answer: string }
+  input: { answer: string; roadmapId?: string }
 ): Promise<AnswerResultDto> {
   return submitTeachBackAnswer(env, input);
 }
 
 export function submitApplication(
   env: Pick<Env, "APP_SECRET" | "DB">,
-  input: { answer: string }
+  input: { answer: string; roadmapId?: string }
 ): Promise<AnswerResultDto> {
   return submitApplicationAnswer(env, input);
 }
 
 export function selfCheck(
   env: Pick<Env, "APP_SECRET" | "DB">,
-  input: { answerId: string; passed: boolean }
+  input: { answerId: string; passed: boolean; roadmapId?: string }
 ): Promise<AnswerResultDto> {
   return submitSelfCheck(env, input);
 }
