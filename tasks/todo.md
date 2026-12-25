@@ -926,3 +926,37 @@ Konvensi: setiap task selesai jika acceptance criteria terpenuhi dan verifikasi 
 **Dependencies:** Task 43
 **Files likely touched:** `README.md`, `tasks/plan.md`, `tasks/todo.md`, `openclaw/skills/shinpoku/SKILL.md`
 **Estimated scope:** Medium (operasional, butuh konfirmasi user)
+
+### Task 45: Hardening pembuatan goal dari AI (sumber duplikat & output terpotong)
+
+**Description:** Saat tes UI nyata lokal, pembuatan goal Rust gagal `502 invalid_ai_output`: percobaan pertama `JSON jawaban AI tidak dapat di-parse` (output terpotong), percobaan berikutnya `Sumber duplikat pada konsep ke-3`. Perbaikan: `ROADMAP_MAX_TOKENS` 4096 → 6144; `ROADMAP_SYSTEM_PROMPT` menegaskan setiap URL hanya boleh muncul sekali dalam satu konsep; `validateRoadmapDraft` mendedupe URL duplikat dalam satu konsep sebelum validasi semantik (sumber tanpa URL riset tetap ditolak). Tes baru: dedupe sumber duplikat + penolakan URL karangan + prompt aturan unik; assertion `max_tokens` diperbarui ke 6144.
+
+**Acceptance criteria:**
+- [x] Output AI dengan URL sumber duplikat dalam satu konsep tidak menggagalkan pembuatan roadmap; URL unik dipertahankan sekali.
+- [x] URL sumber yang tidak berasal dari hasil riset tetap ditolak validasi.
+- [x] Pembuatan goal nyata lewat UI lokal berhasil setelah perbaikan.
+
+**Verification:**
+- [x] `bun run lint` (110 file), `bun run typecheck`, `bun run test` (21 file / 157 tes lulus), `bun run build`.
+- [x] Tes nyata lokal: `POST /api/goals` dengan outcome "Bisa menulis CLI sederhana di Rust dari nol" → 201 (6 konsep) setelah perbaikan; lalu UI `agent-browser` isi Onboarding + AI nyata → pindah ke `/roadmap` heading "Menulis CLI Sederhana di Rust dari Nol" (5 konsep), roadmap baru otomatis terpilih, Today menampilkan 3 kartu, overflow 390px 0, error konsol kosong. State D1 lokal di-restore dari backup setelah tes.
+- [x] Deploy production Worker `aa10b151-46a5-4a63-afbe-1c0f81877168`; smoke test production lolos (root tanpa Access 302 / service token 200; export 200 `no-store` tanpa secret; `/api/integration/context` 401 tanpa Bearer / 200 dengan `roadmaps[]` 1; `/today` 200 `roadmaps[]` 1; propose `roadmap_id` invalid 404).
+
+**Dependencies:** Task 44
+**Files likely touched:** `src/worker/services/roadmap.ts`, `src/worker/services/prompts.ts`, `src/worker/lib/roadmap-schema.ts`, `tests/goals-roadmap.test.ts`
+**Estimated scope:** Small
+
+### Task 46: Registrasi cron pengingat OpenClaw
+
+**Description:** Daftarkan automation OpenClaw `shinpoku-reminder` di mesin pemilik: `openclaw automations add --name "shinpoku-reminder" --cron "0 7 * * *" --tz "Asia/Jakarta" --session isolated --command "<bun.exe> <installed skill>/scripts/shinpoku.ts remind" --command-cwd "<home>" --announce --channel telegram --to "<chat_id owner>"`; target Telegram memakai chat owner yang sudah ada di automation OpenClaw (`9117105379`), env production sudah tersedia di user environment. Tidak ada secret yang ditulis di repo/dokumen.
+
+**Acceptance criteria:**
+- [x] Automation `shinpoku-reminder` terdaftar di OpenClaw dengan jadwal harian 07:00 `Asia/Jakarta`, target Telegram owner, dan output `remind`.
+- [x] Uji `openclaw automations run` mengembalikan `status ok`, output pengingat roadmap production, dan `delivered: true` ke Telegram.
+
+**Verification:**
+- [x] `openclaw automations list` memuat `shinpoku-reminder` (`cron 0 7 * * * @ Asia/Jakarta`, next run besok 07:00, `announce -> telegram:<chat owner>`).
+- [x] `openclaw automations run fe43da3b-62ae-49ca-b017-250719ae86c0` → run `finished` status `ok`, exit code 0, summary pengingat "Belajar Processor dari Dasar hingga Memilih CPU" dengan due 1, delivered Telegram (`messageId 356`).
+
+**Dependencies:** Task 44
+**Files likely touched:** konfigurasi OpenClaw lokal (di luar repo), `docs/openclaw.md`, `openclaw/cron/reminders.example.yaml`
+**Estimated scope:** Small (operasional di mesin pemilik)
