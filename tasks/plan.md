@@ -133,9 +133,9 @@ Task detail (acceptance criteria + verifikasi) ada di `tasks/todo.md`.
 - Temuan audit keamanan dicatat di `docs/security-backlog.md` dan ditautkan dari README/todo; tidak ada perbaikan keamanan di fase ini.
 
 - [x] Task 37: Konteks UUID chat + integration `concepts[]`, validasi proposal saat dibuat, error jelas, tes Vitest
-- [ ] Task 38: Smoke chat nyata lokal (AI memakai UUID, proposal dibuat & diterapkan), dokumen/backlog, commit/push, deploy production tanpa migrasi schema
+- [x] Task 38: Smoke chat nyata lokal (AI memakai UUID, proposal dibuat & diterapkan), dokumen/backlog, commit/push, deploy production tanpa migrasi schema
 
-**Checkpoint J:** gate hijau, tes baru lulus, smoke nyata chat→proposal→approve berhasil dengan UUID, `docs/security-backlog.md` tercatat, commit + push + CI hijau, Worker production baru aktif tanpa migrasi schema. **Production:** (diisi setelah deploy).
+**Checkpoint J:** gate hijau, tes baru lulus, smoke nyata chat→proposal→approve berhasil dengan UUID, `docs/security-backlog.md` tercatat, commit + push + CI hijau, Worker production baru aktif tanpa migrasi schema. **Production (25 Des 2026):** Worker version `4e19f1fb-97a2-46a7-a9e6-2815bce49e4d`; smoke test Access 302/200, export 200 tanpa secret, integrasi `context` 401/200 dengan `concepts[]` 6 konsep ber-UUID, `POST /api/integration/roadmap/propose` dengan `after_concept_id: "1"` ditolak 400 dan jumlah `roadmap_proposals` tidak berubah, `today` 200; tidak ada migrasi schema.
 
 ## Risks and Mitigations
 

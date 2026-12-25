@@ -802,14 +802,14 @@ Konvensi: setiap task selesai jika acceptance criteria terpenuhi dan verifikasi 
 **Acceptance criteria:**
 - [x] Smoke chat nyata lokal berhasil: AI memakai UUID `27c58567-...` (posisi 6), proposal pending tersimpan, diterapkan via UI → roadmap v2, konsep baru posisi 7 `Modul dan Import di Python` dengan prasyarat Function.
 - [x] `GET /api/integration/context` lokal berisi `concepts[]` (7 konsep); `POST /roadmap/propose` dengan `after_concept_id: "1"` → 400 `concept_not_found`; tidak ada console/page error.
-- [x] `docs/security-backlog.md` dibuat dan ditautkan README/todo; `openclaw/skills/shinpoku/SKILL.md` disinkronkan ke salinan terpasang.
-- [ ] Commit kode + commit docs di-push; CI hijau.
-- [ ] Deploy production (tanpa migrasi schema) + smoke test production + catat versi.
+- [x] `docs/security-backlog.md` dibuat dan ditautkan README/todo; `openclaw/skills/shinpoku/SKILL.md` disinkronkan ke salinan terpasang (`~/.openclaw/workspace/skills/shinpoku/SKILL.md`, hash sama).
+- [x] Commit kode (`403f178`) + commit docs (`b70eac6`) di-push; CI hijau (run `51696900866`).
+- [x] Deploy production (tanpa migrasi schema) + smoke test production + catat versi. Worker version `4e19f1fb-97a2-46a7-a9e6-2815bce49e4d`.
 
 **Verification:**
-- [ ] `bun run lint && bun run typecheck && bun run test && bun run build`.
-- [ ] `git status` bersih + `gh run` sukses.
-- [ ] Smoke production via service token (`.dev.vars.openclaw`): root/Access, export 200 tanpa secret, integration context 200 memuat `concepts[]` (bila ada goal), propose dengan ID angka ditolak 400 tanpa menyimpan proposal.
+- [x] `bun run lint` (109 file), `bun run typecheck`, `bun run test` (20 file / 144 tes), `bun run build`.
+- [x] `git status` bersih + `gh run` sukses (run terbaru sebelum deploy).
+- [x] Smoke production via service token (`.dev.vars.openclaw`): tanpa auth root 302; service token root 200 + CSP; export 200 tanpa secret; `context` tanpa bearer 401 / dengan bearer 200 `concepts=6` (contoh `f27b11bd-...`, posisi 1, judul `Fungsi dasar processor dalam komputer`); `POST /roadmap/propose` dengan `after_concept_id: "1"` → 400 dan `roadmap_proposals` tetap 1; `today` 200. Catatan: 1 proposal pending lama production masih memakai `"6"` (harus ditolak & diusulkan ulang oleh pemilik).
 
 **Dependencies:** Task 37
 **Files likely touched:** `docs/security-backlog.md`, `README.md`, `shinpoku-brief.md`, `tasks/plan.md`, `tasks/todo.md`, `openclaw/skills/shinpoku/SKILL.md`, `docs/openclaw.md`
