@@ -908,16 +908,20 @@ Konvensi: setiap task selesai jika acceptance criteria terpenuhi dan verifikasi 
 **Files likely touched:** `README.md`, `GLOSSARY.md`, `tasks/plan.md`, `tasks/todo.md`, `docs/openclaw.md`, `openclaw/skills/shinpoku/SKILL.md`
 **Estimated scope:** Medium
 
-### Task 44: Deploy production multi-roadmap (menunggu konfirmasi)
+### Task 44: Deploy production multi-roadmap (25 Des 2026)
 
-**Description:** Setelah konfirmasi pemilik: terapkan migrasi `0004_multi_roadmap.sql` ke D1 production `shinpoku` (aditif, aman untuk 1 goal aktif saat ini), deploy Worker baru, smoke test production (Access 302/200, export 200 tanpa secret + `finished_reason`/`selected_roadmap_id`, `/api/integration/context` & `/today` `roadmaps[]`, `POST /api/roadmap/propose` dengan `roadmap_id` non-aktif ditolak, `/api/goals` ke-4 ditolak 409), sinkronkan `~/.openclaw/workspace/skills/shinpoku/SKILL.md`, catat versi Worker + status di dokumen.
+**Description:** Dengan konfirmasi pemilik: terapkan migrasi `0004_multi_roadmap.sql` ke D1 production `shinpoku` (aditif, aman untuk 1 goal aktif saat itu), deploy Worker baru, smoke test production (Access 302/200, export 200 tanpa secret + `finished_reason`/`selected_roadmap_id`, `/api/integration/context` & `/today` `roadmaps[]`, `POST /api/roadmap/propose` dengan `roadmap_id` non-aktif ditolak 404 dan concept tak ada 400 tanpa menambah proposal pending, `/api/roadmaps` active 1), sinkronkan `~/.openclaw/workspace/skills/shinpoku/SKILL.md` + `scripts/shinpoku.ts`, catat versi Worker + status di dokumen.
 
 **Acceptance criteria:**
-- [ ] Migrasi `0004_multi_roadmap.sql` diterapkan di D1 production tanpa menghapus data.
-- [ ] Worker production baru aktif; smoke test production lolos; skill OpenClaw tersinkron; status dicatat.
+- [x] Migrasi `0004_multi_roadmap.sql` diterapkan di D1 production tanpa menghapus data (goals 1, roadmaps 1, concepts 13, sessions 3 tetap; 0 `finished_reason`; `d1_migrations` mencatat 0004 applied 25 Des 2026).
+- [x] Worker production baru aktif (version `0d1db007-134f-4e66-aa1e-ea7a248d9bf4`); smoke test production lolos; skill OpenClaw tersinkron (hash SKILL.md + script sama); status dicatat.
 
 **Verification:**
-- [ ] (belum dijalankan — menunggu konfirmasi pemilik; tidak ada push/deploy production di sesi ini).
+- [x] `cf d1 migrations apply 009da7fe-03be-4f33-9a8f-c7b0f9611496` → `0004_multi_roadmap.sql` ✅; query counts tetap.
+- [x] `bun run deploy` → Worker `shinpoku` version `0d1db007-134f-4e66-aa1e-ea7a248d9bf4` deployed.
+- [x] Smoke production via `.dev.vars.openclaw`: root tanpa Access 302, dengan service token 200; `/api/export` 200 `no-store` + CSP, tanpa secret/`_enc`, `finished_reason` ada, settings berisi `selected_roadmap_id` setelah `/context`; `/api/integration/context` 401 tanpa Bearer / 200 dengan Bearer (`selectedRoadmapId` + `roadmaps[]` 1 roadmap, 13 concepts, legacy fields); `/api/integration/today` 200 (`roadmaps[]` 1 item, sesi aktif, due 1); `/api/roadmaps` 200 (active 1, finished 0); propose `roadmap_id` tak ada 404 `roadmap_not_found` dan `concept_id` tak ada 400 `concept_not_found`, proposal pending tetap 0; script OpenClaw production `context`/`today`/`remind` OK (satu blok pengingat).
+- [x] Salinan skill terpasang di `~/.openclaw/workspace/skills/shinpoku` disinkronkan (`SKILL.md` + `scripts/shinpoku.ts`, hash sama).
+- [ ] Cron/chat_id OpenClaw tetap milik pemilik (belum didaftarkan; di luar deployment kode).
 
 **Dependencies:** Task 43
 **Files likely touched:** `README.md`, `tasks/plan.md`, `tasks/todo.md`, `openclaw/skills/shinpoku/SKILL.md`
