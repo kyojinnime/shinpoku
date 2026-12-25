@@ -355,6 +355,10 @@ describe("POST /api/chat dasar", () => {
     expect(requestMessages[0]?.content).toContain("Ringkasan lama percakapan.");
     expect(requestMessages[0]?.content).toContain("Goal Uji");
     expect(requestMessages[0]?.content).toContain("Konsep Satu");
+    expect(requestMessages[0]?.content).toContain(
+      `1. [available] Konsep Satu (id: ${seeded.conceptIds[0]})`
+    );
+    expect(requestMessages[0]?.content).toContain("BUKAN nomor urut/posisi");
     const historyTexts = requestMessages
       .slice(1)
       .map((message) => message.content);
@@ -531,6 +535,66 @@ describe("tool calling di chat", () => {
       "SELECT COUNT(*) AS total FROM usage_records WHERE purpose = 'chat'"
     ).first<{ total: number }>();
     expect(usageCount?.total).toBe(2);
+  });
+
+  it("propose_roadmap_update menolak ID berupa nomor urut dan tidak menyimpan proposal", async () => {
+    await createProvider();
+    const seeded = await seedRoadmap();
+    const calls = mockAiQueues([
+      sseToolCall("call_bad", "propose_roadmap_update", {
+        summary: "Tambah konsep setelah konsep 1",
+        operations: [
+          {
+            op: "add_concept",
+            after_concept_id: "1",
+            title: "Konsep Baru",
+            objective: "Menerapkan konsep baru pada contoh nyata.",
+            why: "Konsep baru dibutuhkan setelah konsep pertama.",
+            mastery_criteria: ["Menjelaskan konsep baru dengan benar."],
+          },
+        ],
+      }),
+      sseText("Maaf, ID konsep harus memakai UUID dari konteks."),
+    ]);
+
+    const res = await chatPost("Tambah konsep setelah konsep nomor 1");
+    const events = parseSse(await res.text());
+    expect(res.status).toBe(200);
+    expect(deltasText(events)).toBe(
+      "Maaf, ID konsep harus memakai UUID dari konteks."
+    );
+    const done = events.find(
+      (event): event is Extract<ChatStreamEvent, { type: "done" }> =>
+        event.type === "done"
+    );
+    expect(done?.proposalIds).toEqual([]);
+    expect(calls).toHaveLength(2);
+
+    const secondMessages = calls[1]?.body.messages as Array<{
+      role: string;
+      content: string;
+    }>;
+    const toolMessage = secondMessages.find(
+      (message) => message.role === "tool"
+    );
+    const toolOutput = JSON.parse(toolMessage?.content ?? "{}") as Record<
+      string,
+      unknown
+    >;
+    expect(toolOutput.ok).toBe(false);
+    expect(String(toolOutput.error)).toContain("UUID konsep");
+
+    const proposals = await env.DB.prepare(
+      "SELECT COUNT(*) AS total FROM roadmap_proposals"
+    ).first<{ total: number }>();
+    expect(proposals?.total).toBe(0);
+    const roadmap = (await (await SELF.fetch(`${API}/roadmap`)).json()) as {
+      roadmap: RoadmapDto;
+    };
+    expect(roadmap.roadmap.version).toBe(1);
+    expect(roadmap.roadmap.concepts.map((concept) => concept.id)).toEqual(
+      seeded.conceptIds
+    );
   });
 
   it("propose_roadmap_update menyimpan proposal pending; approve mengubah roadmap & menaikkan versi; reject tidak mengubah", async () => {

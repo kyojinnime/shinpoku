@@ -119,6 +119,7 @@ describe("autentikasi & rate limit endpoint integrasi", () => {
     const body = (await ok.json()) as IntegrationContextDto;
     expect(body.goal).toBeNull();
     expect(body.roadmap).toBeNull();
+    expect(body.concepts).toEqual([]);
     expect(body.budget).toMatchObject({ budgetCapUsd: 5, level: "ok" });
   });
 
@@ -184,6 +185,10 @@ describe("GET /context & /today", () => {
       position: 1,
       masteryCriteria: ["Kriteria satu", "Kriteria dua"],
     });
+    expect(body.concepts).toEqual([
+      { id: c1, position: 1, status: "learning", title: "Konsep 1" },
+      { id: c2, position: 2, status: "locked", title: "Konsep 2" },
+    ]);
     expect(body.dueReviews).toBe(1);
     expect(body.progress).toEqual({ mastered: 0, total: 2 });
     expect(body.lastCompletedSession).toEqual({
@@ -313,6 +318,32 @@ describe("POST /research, /chat-log, /roadmap/propose", () => {
       patch: { operations: [] },
     });
     expect(invalid.status).toBe(400);
+
+    const numericId = await postJson("/roadmap/propose", {
+      summary: "Tambah konsep setelah nomor 1",
+      patch: {
+        operations: [
+          {
+            op: "add_concept",
+            after_concept_id: "1",
+            title: "Konsep Baru",
+            objective: "Menerapkan konsep baru pada contoh nyata.",
+            why: "Konsep baru dibutuhkan setelah konsep pertama.",
+            mastery_criteria: ["Menjelaskan konsep baru dengan benar."],
+          },
+        ],
+      },
+    });
+    expect(numericId.status).toBe(400);
+    const numericError = (await numericId.json()) as {
+      error: { code: string; message: string };
+    };
+    expect(numericError.error.code).toBe("concept_not_found");
+    expect(numericError.error.message).toContain("UUID konsep");
+    const pendingAfterInvalid = await env.DB.prepare(
+      "SELECT COUNT(*) AS total FROM roadmap_proposals"
+    ).first<{ total: number }>();
+    expect(pendingAfterInvalid?.total).toBe(0);
 
     const created = await postJson("/roadmap/propose", {
       summary: "Perjelas judul konsep pertama",

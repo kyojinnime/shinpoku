@@ -17,9 +17,17 @@ export interface IntegrationConceptDto {
   why: string;
 }
 
+export interface IntegrationConceptSummaryDto {
+  id: string;
+  position: number;
+  status: string;
+  title: string;
+}
+
 export interface IntegrationContextDto {
   appUrl: string;
   budget: IntegrationBudgetDto;
+  concepts: IntegrationConceptSummaryDto[];
   currentConcept: IntegrationConceptDto | null;
   dueReviews: number;
   goal: {

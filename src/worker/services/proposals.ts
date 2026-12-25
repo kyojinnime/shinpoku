@@ -124,7 +124,7 @@ function applyUpdateOp(list: WorkConcept[], op: ProposalOperation): void {
   if (!target) {
     throw new ProposalError(
       "concept_not_found",
-      `Konsep ${op.concept_id} tidak ada di roadmap.`,
+      `Konsep "${op.concept_id}" tidak ada di roadmap (gunakan UUID konsep, bukan nomor urut).`,
       400
     );
   }
@@ -170,7 +170,7 @@ function applyAddOp(list: WorkConcept[], op: ProposalOperation): void {
     if (index === -1) {
       throw new ProposalError(
         "concept_not_found",
-        `after_concept_id ${op.after_concept_id} tidak ada di roadmap.`,
+        `after_concept_id "${op.after_concept_id}" tidak ada di roadmap (gunakan UUID konsep, bukan nomor urut).`,
         400
       );
     }
@@ -207,7 +207,7 @@ function applyRemoveOp(
   if (index === -1) {
     throw new ProposalError(
       "concept_not_found",
-      `Konsep ${op.concept_id} tidak ada di roadmap.`,
+      `Konsep "${op.concept_id}" tidak ada di roadmap (gunakan UUID konsep, bukan nomor urut).`,
       400
     );
   }
@@ -315,13 +315,11 @@ function createStatements(
   return statements;
 }
 
-async function applyPatch(
+async function buildPatchPlan(
   db: D1Database,
   roadmapId: string,
-  patch: RoadmapPatch,
-  proposalId: string,
-  now: string
-): Promise<void> {
+  patch: RoadmapPatch
+): Promise<{ list: WorkConcept[]; removedIds: string[] }> {
   const conceptRows = await allRows<ConceptRow>(
     db,
     "SELECT * FROM concepts WHERE roadmap_id = ? ORDER BY position ASC",
@@ -353,6 +351,17 @@ async function applyPatch(
       }
     }
   }
+  return { list, removedIds };
+}
+
+async function applyPatch(
+  db: D1Database,
+  roadmapId: string,
+  patch: RoadmapPatch,
+  proposalId: string,
+  now: string
+): Promise<void> {
+  const { list, removedIds } = await buildPatchPlan(db, roadmapId, patch);
   const statements = createStatements(
     db,
     roadmapId,
@@ -378,6 +387,8 @@ export async function createProposal(
     summary: string;
   }
 ): Promise<RoadmapProposalDto> {
+  // Validasi penuh saat dibuat agar error ID/judul langsung kembali ke AI/OpenClaw.
+  await buildPatchPlan(db, input.roadmapId, input.patch);
   const id = newId();
   const now = nowIso();
   await runQuery(

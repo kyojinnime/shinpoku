@@ -3,7 +3,7 @@ import type { ConceptSourceDto } from "../../shared/roadmap";
 import type { ToolDefinition } from "../adapters";
 import type { Env } from "../env";
 import { proposeToolArgsSchema } from "../lib/proposal-schema";
-import { createProposal } from "./proposals";
+import { createProposal, ProposalError } from "./proposals";
 import { fetchPublicPage, researchTopic } from "./research";
 import { getActiveRoadmap } from "./roadmap";
 
@@ -78,12 +78,13 @@ export const CHAT_TOOLS: ToolDefinition[] = [
               },
               concept_id: {
                 type: "string",
-                description: "ID konsep (untuk update/remove).",
+                description:
+                  "UUID konsep dari daftar konsep di konteks (untuk update/remove; bukan nomor urut posisi).",
               },
               after_concept_id: {
                 type: "string",
                 description:
-                  "Sisipkan konsep baru setelah konsep ini (opsional).",
+                  "UUID konsep setelah mana konsep baru disisipkan (opsional; bukan nomor urut posisi).",
               },
               title: { type: "string" },
               objective: {
@@ -216,20 +217,29 @@ async function runProposeUpdate(
   if (!roadmap) {
     return toolError("Belum ada roadmap aktif untuk diusulkan perubahannya.");
   }
-  const proposal = await createProposal(env.DB, {
-    roadmapId: roadmap.id,
-    channel: "app",
-    summary: parsed.data.summary,
-    patch: { operations: parsed.data.operations },
-  });
-  state.proposalIds.push(proposal.id);
-  return JSON.stringify({
-    ok: true,
-    proposal_id: proposal.id,
-    status: "pending",
-    message:
-      "Usulan disimpan dan menunggu persetujuan pemilik di halaman Roadmap.",
-  });
+  try {
+    const proposal = await createProposal(env.DB, {
+      roadmapId: roadmap.id,
+      channel: "app",
+      summary: parsed.data.summary,
+      patch: { operations: parsed.data.operations },
+    });
+    state.proposalIds.push(proposal.id);
+    return JSON.stringify({
+      ok: true,
+      proposal_id: proposal.id,
+      status: "pending",
+      message:
+        "Usulan disimpan dan menunggu persetujuan pemilik di halaman Roadmap.",
+    });
+  } catch (error) {
+    if (error instanceof ProposalError) {
+      return toolError(
+        `${error.message} Gunakan UUID konsep dari daftar konsep di konteks (bukan nomor urut).`
+      );
+    }
+    throw error;
+  }
 }
 
 export function executeChatTool(

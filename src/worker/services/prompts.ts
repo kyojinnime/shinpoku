@@ -382,10 +382,12 @@ function formatRoadmapContext(roadmap: RoadmapDto | null): string {
   const lines = [
     `Goal aktif: "${roadmap.goal.title}" — outcome: ${roadmap.goal.outcome}`,
     `Level: ${roadmap.goal.level} · ${roadmap.goal.minutesPerDay} menit/hari, ${roadmap.goal.daysPerWeek} hari/minggu`,
-    "Daftar konsep (nomor, status, judul):",
+    "Daftar konsep (nomor, status, judul, id):",
   ];
   for (const concept of roadmap.concepts) {
-    lines.push(`${concept.position}. [${concept.status}] ${concept.title}`);
+    lines.push(
+      `${concept.position}. [${concept.status}] ${concept.title} (id: ${concept.id})`
+    );
   }
   const current =
     roadmap.concepts.find((item) => item.status === "learning") ??
@@ -429,5 +431,6 @@ Aturan pemakaian tools:
 - Pertanyaan tentang tugas, jawaban, atau umpan balik pribadi pemilik (termasuk konteks sesi) tidak perlu memanggil search_web.
 - Gunakan tool hanya bila perlu; jangan mengarang hasil tool atau URL. Setelah tool selesai, berikan jawaban akhir yang jelas.
 - Jangan menulis sitasi inline seperti [1] atau URL sumber di dalam teks jawaban; aplikasi menampilkan daftar Sumber yang berasal dari tool search_web secara terpisah.
+- Untuk propose_roadmap_update, concept_id dan after_concept_id WAJIB memakai UUID konsep dari daftar konsep di konteks (bagian "(id: ...)"), BUKAN nomor urut/posisi. Jika konsep tidak ada di daftar, jangan mengarang ID.
 Jawab dalam bahasa yang sama dengan pengguna (default Bahasa Indonesia).`;
 }

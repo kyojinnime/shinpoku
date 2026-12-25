@@ -19,7 +19,7 @@ import {
   toLocalDateString,
 } from "../services/budget";
 import { insertTelegramMessage } from "../services/chat";
-import { createProposal } from "../services/proposals";
+import { createProposal, ProposalError } from "../services/proposals";
 import { researchTopic } from "../services/research";
 import { getActiveRoadmap } from "../services/roadmap";
 import { getToday, SessionError } from "../services/session";
@@ -103,6 +103,7 @@ async function buildContext(env: Env): Promise<IntegrationContextDto> {
     return {
       appUrl,
       budget: budgetDto,
+      concepts: [],
       currentConcept: null,
       dueReviews: 0,
       goal: null,
@@ -134,6 +135,12 @@ async function buildContext(env: Env): Promise<IntegrationContextDto> {
   return {
     appUrl,
     budget: budgetDto,
+    concepts: roadmap.concepts.map((concept) => ({
+      id: concept.id,
+      position: concept.position,
+      status: concept.status,
+      title: concept.title,
+    })),
     currentConcept: current
       ? {
           id: current.id,
@@ -273,11 +280,18 @@ integrationRoutes.post("/roadmap/propose", async (c) => {
       "Belum ada goal atau roadmap. Buat goal pertamamu dulu."
     );
   }
-  const proposal = await createProposal(c.env.DB, {
-    channel: "telegram",
-    patch: parsed.data.patch,
-    roadmapId: roadmap.id,
-    summary: parsed.data.summary,
-  });
-  return c.json({ proposal }, 201);
+  try {
+    const proposal = await createProposal(c.env.DB, {
+      channel: "telegram",
+      patch: parsed.data.patch,
+      roadmapId: roadmap.id,
+      summary: parsed.data.summary,
+    });
+    return c.json({ proposal }, 201);
+  } catch (error) {
+    if (error instanceof ProposalError) {
+      return jsonError(c, error.status, error.code, error.message);
+    }
+    throw error;
+  }
 });
