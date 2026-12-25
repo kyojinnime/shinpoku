@@ -124,6 +124,19 @@ Task detail (acceptance criteria + verifikasi) ada di `tasks/todo.md`.
 
 **Checkpoint I:** gate hijau, E2E lokal nyata lulus (sumber artikel/video/chat tampil, "Sumber tidak tersedia" jujur saat kosong), commit + push ke GitHub (CI hijau), migrasi `0003_reference_sources.sql` + Worker production aktif, smoke test production lolos, status dicatat di README/brief/todo. **Production (24 Des 2026):** migrasi `0003_reference_sources.sql` diterapkan, Worker version `2f01995b-80a2-4f96-9fb8-fa0c1485ad86`, smoke test Access 302/200, export 200 + `concept_lessons` tanpa secret, integrasi `context` 401/200, `today` 200, `research` 200 `available:true`.
 
+## Phase 9 — Perbaikan ID konsep proposal + backlog keamanan (25 Des 2026)
+
+**Keputusan kunci (hasil grilling):**
+- UUID ketat: prompt chat menampilkan `(id: <uuid>)` per Concept + aturan wajib UUID (bukan nomor urut), schema tool dipertegas, tanpa fallback posisi.
+- Cakupan chat + OpenClaw: `GET /api/integration/context` menambah `concepts[]` (`id`, `position`, `status`, `title`); `SKILL.md`/`docs/openclaw.md` disinkronkan.
+- Validasi patch di `createProposal()` memakai planner yang sama dengan apply; tool chat mengembalikan error yang menyebut UUID tanpa menyimpan proposal; `POST /api/integration/roadmap/propose` mengembalikan 400; proposal pending lama berangka tetap ditolak (pemilik tolak lalu usul ulang).
+- Temuan audit keamanan dicatat di `docs/security-backlog.md` dan ditautkan dari README/todo; tidak ada perbaikan keamanan di fase ini.
+
+- [x] Task 37: Konteks UUID chat + integration `concepts[]`, validasi proposal saat dibuat, error jelas, tes Vitest
+- [ ] Task 38: Smoke chat nyata lokal (AI memakai UUID, proposal dibuat & diterapkan), dokumen/backlog, commit/push, deploy production tanpa migrasi schema
+
+**Checkpoint J:** gate hijau, tes baru lulus, smoke nyata chat→proposal→approve berhasil dengan UUID, `docs/security-backlog.md` tercatat, commit + push + CI hijau, Worker production baru aktif tanpa migrasi schema. **Production:** (diisi setelah deploy).
+
 ## Risks and Mitigations
 
 | Risiko                                                           | Dampak        | Mitigasi                                                                                           |

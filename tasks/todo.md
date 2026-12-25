@@ -770,3 +770,47 @@ Konvensi: setiap task selesai jika acceptance criteria terpenuhi dan verifikasi 
 **Dependencies:** Task 35
 **Files likely touched:** `README.md`, `shinpoku-brief.md`, `tasks/plan.md`, `tasks/todo.md`
 **Estimated scope:** Medium (operasional, butuh konfirmasi user)
+
+---
+
+## Phase 9 — Perbaikan ID konsep proposal + backlog keamanan (25 Des 2026)
+
+## Task 37: UUID ketat untuk proposal roadmap (chat + OpenClaw)
+
+**Description:** `prompts.ts` menampilkan `(id: <uuid>)` pada daftar konsep di system prompt chat + aturan `propose_roadmap_update` wajib UUID; `chat-tools.ts` memperjelas deskripsi `concept_id`/`after_concept_id` dan mengembalikan `toolError` berisi pesan error saat `createProposal` gagal. `proposals.ts`: `buildPatchPlan()` dipakai bersama oleh `createProposal` (validasi saat dibuat) dan `applyPatch`; pesan `concept_not_found` menyebut gunakan UUID konsep, bukan nomor urut. `integration.ts`: `IntegrationContextDto.concepts[]` (`id`, `position`, `status`, `title`) di `/context` (kosong bila belum ada roadmap) + `POST /roadmap/propose` memetakan `ProposalError` ke 400 JSON. `SKILL.md` + `docs/openclaw.md` diperbarui.
+
+**Acceptance criteria:**
+- [x] Prompt chat memuat UUID tiap konsep dan melarang nomor urut untuk `concept_id`/`after_concept_id`.
+- [x] `GET /api/integration/context` mengembalikan `concepts[]` ber-UUID; `POST /api/integration/roadmap/propose` dengan ID angka ditolak 400 `concept_not_found` tanpa menyimpan proposal pending.
+- [x] Tool chat `propose_roadmap_update` dengan ID angka mengembalikan error ke AI, tidak menyimpan proposal, dan roadmap tidak berubah.
+- [x] Proposal lama berangka tetap ditolak saat approve (tidak ada auto-resolve posisi).
+
+**Verification:**
+- [x] `bun run lint`, `bun run typecheck`, `bun run test` (20 file / 144 tes lulus), `bun run build`.
+- [x] Tes baru: prompt memuat `(id: <uuid>)` + aturan UUID; tool menolak `after_concept_id: "1"`; integration context `concepts[]` dan propose angka 400.
+
+**Dependencies:** Task 17, Task 19
+**Files likely touched:** `src/worker/services/prompts.ts`, `src/worker/services/chat-tools.ts`, `src/worker/services/proposals.ts`, `src/worker/routes/integration.ts`, `src/shared/integration.ts`, `tests/chat.test.ts`, `tests/integration.test.ts`, `openclaw/skills/shinpoku/SKILL.md`, `docs/openclaw.md`
+**Estimated scope:** Medium
+
+---
+
+## Task 38: Verifikasi nyata, backlog keamanan, rilis
+
+**Description:** Smoke chat nyata lokal (AI diminta menambah konsep setelah konsep nomor 6; proposal harus memakai UUID, disetujui lewat UI → roadmap v2 dengan konsep baru + prasyarat benar); cek integration context `concepts[]` + penolakan ID angka; tulis `docs/security-backlog.md` (10 temuan audit source-only + catatan yang sudah aman/belum divalidasi) dan tautkan di README/todo; commit kode lalu commit docs, push, CI hijau; deploy production tanpa migrasi schema setelah konfirmasi, smoke test production, catat versi.
+
+**Acceptance criteria:**
+- [x] Smoke chat nyata lokal berhasil: AI memakai UUID `27c58567-...` (posisi 6), proposal pending tersimpan, diterapkan via UI → roadmap v2, konsep baru posisi 7 `Modul dan Import di Python` dengan prasyarat Function.
+- [x] `GET /api/integration/context` lokal berisi `concepts[]` (7 konsep); `POST /roadmap/propose` dengan `after_concept_id: "1"` → 400 `concept_not_found`; tidak ada console/page error.
+- [x] `docs/security-backlog.md` dibuat dan ditautkan README/todo; `openclaw/skills/shinpoku/SKILL.md` disinkronkan ke salinan terpasang.
+- [ ] Commit kode + commit docs di-push; CI hijau.
+- [ ] Deploy production (tanpa migrasi schema) + smoke test production + catat versi.
+
+**Verification:**
+- [ ] `bun run lint && bun run typecheck && bun run test && bun run build`.
+- [ ] `git status` bersih + `gh run` sukses.
+- [ ] Smoke production via service token (`.dev.vars.openclaw`): root/Access, export 200 tanpa secret, integration context 200 memuat `concepts[]` (bila ada goal), propose dengan ID angka ditolak 400 tanpa menyimpan proposal.
+
+**Dependencies:** Task 37
+**Files likely touched:** `docs/security-backlog.md`, `README.md`, `shinpoku-brief.md`, `tasks/plan.md`, `tasks/todo.md`, `openclaw/skills/shinpoku/SKILL.md`, `docs/openclaw.md`
+**Estimated scope:** Medium (operasional, butuh konfirmasi user)

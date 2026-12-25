@@ -19,13 +19,15 @@ CF-Access-Client-Secret: <client-secret>
 
 | Endpoint                           | Method | Fungsi                                                                                             |
 | ---------------------------------- | ------ | -------------------------------------------------------------------------------------------------- |
-| `/api/integration/context`         | GET    | Goal aktif, ringkasan roadmap, konsep sekarang, review due, progres, sesi selesai terakhir, budget |
+| `/api/integration/context`         | GET    | Goal aktif, ringkasan roadmap, daftar konsep ber-UUID (`concepts[]`), konsep sekarang, review due, progres, sesi selesai terakhir, budget |
 | `/api/integration/today`           | GET    | Ringkasan sesi hari ini siap-announce: konsep, alasan, kriteria, review due, link PWA, budget     |
 | `/api/integration/research`        | POST   | `{ queries: string[], maxSearches?, maxPages? }` → hasil Tavily + sitasi; `available:false` tanpa Tavily |
 | `/api/integration/chat-log`        | POST   | `{ role: "user" \| "assistant", content: string }` → simpan pesan channel `telegram`               |
 | `/api/integration/roadmap/propose` | POST   | `{ summary, patch: { operations } }` → proposal pending; pemilik approve/reject di aplikasi        |
 
 Rate limit: 60 permintaan/menit per klien (HTTP 429 + `Retry-After`). `POST /api/integration/chat` sengaja tidak dibuat di v0.1 karena OpenClaw memakai model OpenCode Go-nya sendiri.
+
+Untuk `POST /api/integration/roadmap/propose`, `concept_id`/`after_concept_id` wajib memakai **UUID** dari `context.concepts[].id` — bukan nomor `position`. Proposal divalidasi saat dibuat dan akan ditolak `400 concept_not_found` bila ID tidak ada (tidak ada proposal pending yang tersimpan).
 
 ## 2. Variabel lingkungan host OpenClaw
 

@@ -22,10 +22,10 @@ Repo GitHub public: `https://github.com/kyojinnime/shinpoku` (CI hijau). **Produ
 - **Review terjadwal**: interval 1, 3, 7, 14, 30, 60 hari; jenis bergiliran `recall` (1/7/30) dan `application` (3/14/60). Lulus naik satu tingkat; gagal reset 1 hari. Satu Review Item per Concept; prompt diambil dari mini-lesson (fallback item lama untuk Concept lama).
 - **Tutor chat berkonteks**: tombol “Tanya tutor” di lesson/feedback/gagal membawa snapshot Concept, ringkasan lesson, soal, jawaban, dan feedback ke Chat; chat tidak mengubah syarat mastery.
 - **Chat in-app**: streaming SSE, konteks ringkasan bergulir + 10 pesan terakhir + potongan roadmap; tool `search_web`, `fetch_page`, `propose_roadmap_update` (maks 3 langkah tool/pesan, `search_web` maks 2/pesan).
-- **Proposal roadmap**: usulan dari chat atau Telegram disimpan `pending`; Terapkan menaikkan versi roadmap, Tolak tidak mengubah apa pun. Perubahan isi Concept menghapus cache lesson dan bukti teach-back-nya; reorder tidak menghapus cache.
+- **Proposal roadmap**: usulan dari chat atau Telegram disimpan `pending`; Terapkan menaikkan versi roadmap, Tolak tidak mengubah apa pun. Perubahan isi Concept menghapus cache lesson dan bukti teach-back-nya; reorder tidak menghapus cache. AI/OpenClaw wajib memakai UUID konsep (ditampilkan di konteks); patch divalidasi saat proposal dibuat sehingga ID posisi/nomor urut ditolak lebih awal.
 - **Provider & budget**: multi-provider dengan prioritas + fallback, harga model bisa diedit, budget cap bulanan (peringatan 80%, blokir 100%), catat usage tiap panggilan termasuk purpose `lesson`.
-- **Integrasi OpenClaw**: `/api/integration/*` dengan Bearer `INTEGRATION_TOKEN` (timing-safe) + rate limit 60/menit; chat Telegram masuk timeline dengan badge Telegram; skill, contoh cron, dan CLI di `openclaw/` — panduan di [docs/openclaw.md](docs/openclaw.md).
-- **Privasi**: key API tidak pernah dikirim balik ke browser; export data JSON tanpa secret.
+- **Integrasi OpenClaw**: `/api/integration/*` dengan Bearer `INTEGRATION_TOKEN` (timing-safe) + rate limit 60/menit; `GET /context` menyertakan `concepts[]` ber-UUID untuk proposal; chat Telegram masuk timeline dengan badge Telegram; skill, contoh cron, dan CLI di `openclaw/` — panduan di [docs/openclaw.md](docs/openclaw.md).
+- **Privasi**: key API tidak pernah dikirim balik ke browser; export data JSON tanpa secret. Temuan audit keamanan yang belum diperbaiki dicatat di [docs/security-backlog.md](docs/security-backlog.md).
 
 ## Arsitektur singkat
 
@@ -116,6 +116,7 @@ OpenClaw memegang Telegram, cron pengingat, dan chat Telegram; Shinpoku menyedia
 - **HTTP 429**: rate limit endpoint (integrasi 60/menit, chat 30/menit); tunggu sesuai `Retry-After`.
 - **Chat menjawab tanpa riset**: isi Tavily API key di Pengaturan; tanpa itu tool `search_web` mengembalikan `available:false`.
 - **"Sumber tidak tersedia" di lesson/Concept**: Concept itu belum/tidak mendapat sumber saat riset per Concept (Tavily belum diisi, hasil kosong, atau gagal); riset tidak diulang otomatis karena `researched_at` sudah terisi. Concept baru akan diriset saat sesi pertamanya dibuka.
+- **Proposal roadmap gagal `concept_not_found` / "tidak ada di roadmap"**: pastikan `concept_id`/`after_concept_id` memakai UUID konsep dari konteks (bagian `(id: ...)` di chat atau `context.concepts[].id` di OpenClaw), bukan nomor urut posisi. Proposal pending lama yang berisi angka harus ditolak lalu diusulkan ulang.
 - **Budget penuh**: panggilan AI diblokir sampai bulan berikutnya (zona waktu di Pengaturan) atau budget dinaikkan.
 
 ## Struktur
@@ -129,7 +130,7 @@ migrations/          migrasi SQL D1
 tests/               Vitest (Cloudflare Workers pool)
 scripts/             setup.ts, migrate-local.ts
 openclaw/            skill + cron + script OpenClaw
-docs/                dokumentasi (openclaw.md)
+docs/                dokumentasi (openclaw.md, security-backlog.md)
 tasks/               rencana & daftar tugas
 cloudflare.config.ts konfigurasi Worker, D1, assets, secrets (cf CLI 1.0)
 ```

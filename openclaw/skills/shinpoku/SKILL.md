@@ -35,7 +35,7 @@ Jika script keluar dengan error `SHINPOKU_URL belum diset` / `INTEGRATION_TOKEN 
    - `{"op":"add_concept","after_concept_id?":"...","title":"...","why":"...","mastery_criteria":["..."]}`
    - `{"op":"remove_concept","concept_id":"..."}`
    Proposal disimpan sebagai **pending**; sampaikan bahwa pemilik perlu menekan **Terapkan** di halaman Roadmap/Chat aplikasi. Jangan bilang perubahan sudah diterapkan.
-   Ambil `concept_id` dari `context` (atau dari `roadmap` yang ditampilkan aplikasi) — jangan mengarang UUID. Jika ragu, tanyakan dulu atau minta pemilik membuka aplikasi.
+   Ambil `concept_id`/`after_concept_id` dari `context.concepts[].id` (UUID). Nomor `position` BUKAN ID dan akan ditolak; jangan mengarang UUID. Jika ragu, tanyakan dulu atau minta pemilik membuka aplikasi.
 
 Endpoint `POST /api/integration/chat` tidak dibuat di v0.1: balas chat Telegram dengan model OpenCode Go milikmu sendiri, lalu pakai tool di atas untuk data Shinpoku.
 
